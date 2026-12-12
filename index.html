@@ -5666,7 +5666,12 @@ window.FAMILY_BOARD_CONFIG = {
       });
     }
     if (lessonStore && typeof lessonStore.subscribe === 'function') {
-      lessonStore.subscribe(function () { loadLessons(); renderAll(); });
+      lessonStore.subscribe(function () {
+        var a = document.activeElement;
+        if (a && a.id === 'en-examInput') return;
+        loadLessons();
+        renderAll();
+      });
     }
   }
 
