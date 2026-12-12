@@ -1647,6 +1647,55 @@
 }
 .en-mission-line{margin:5px 0 8px; font-size:12.5px; line-height:1.5; color:var(--sh-ink-2,#7d6c59); word-break:keep-all}
 .en-mission-line b{color:var(--sh-ink,#352d24)}
+
+/* ---------- 주간 연속 콤보 ---------- */
+.en-cbadge{
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  flex-wrap:wrap;
+  margin:7px 0 8px;
+  padding:7px 10px;
+  border-radius:11px;
+  background:rgba(180,92,55,.1);
+  color:var(--sh-accent,#b45c37);
+  font-family:var(--font-title,"Jua",sans-serif);
+  font-size:13.5px;
+  line-height:1.35;
+  word-break:keep-all;
+}
+.en-cbadge.is-on{
+  background:var(--en-gold);
+  border:1px solid rgba(180,140,60,.3);
+  color:var(--sh-ink,#352d24);
+}
+.en-cbadge b{font-size:15px}
+.en-cbadge-main{min-width:0}
+.en-cbadge-sub{
+  margin-left:auto;
+  font-family:var(--font-hand,cursive);
+  font-size:11.5px;
+  color:var(--sh-ink-2,#7d6c59);
+  white-space:nowrap;
+}
+.en-combo{
+  display:inline-block;
+  margin-left:4px;
+  padding:0 5px;
+  border-radius:999px;
+  background:rgba(180,92,55,.13);
+  color:var(--sh-accent,#b45c37);
+  font-family:var(--font-title,"Jua",sans-serif);
+  font-size:10.5px;
+  line-height:1.6;
+  vertical-align:1px;
+}
+.en-dcombo{
+  font-size:9px;
+  line-height:1.1;
+  color:var(--sh-accent,#b45c37);
+  white-space:nowrap;
+}
 .en-dots{display:flex; gap:5px}
 .en-dots i{
   width:100%;
@@ -4156,6 +4205,8 @@ window.FAMILY_BOARD_CONFIG = {
    우리 가족 보드 — 🗣️ 영어 회화
    ---------------------------------------------------------
    · 하루 한 문장(초급·중급·고급)을 듣고 따라 말하며 익힌다.
+   · 점수: 하루 미션(95% 이상 5회) × 주간 연속 콤보(2~7배) + 토요일 통합 시험(+100)
+     — 한 주는 일~토, 연속이 끊기면 다시 1배, 매주 일요일에 콤보 초기화
    · 진행도/점수: Firebase /rooms/<room>/english/progress/<learner>
                    (localStorage 폴백: fen_progress_<learner>)
    · 외부 추가 레슨: Firebase /rooms/<room>/english/lessons/<YYYY-MM-DD>
@@ -4174,6 +4225,7 @@ window.FAMILY_BOARD_CONFIG = {
   ];
   var POINTS = { '초급': 15, '중급': 20, '고급': 30 };
   var WEEK_BONUS = 100;
+  var COMBO_MAX = 7;      /* 한 주(일~토) 연속 통과 콤보 상한 — 7일 연속이면 7배 */
   var PASS = 95;          /* 말하기 통과선(%) */
   var NEED = 5;           /* 하루 성공 횟수 */
   var DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
@@ -4620,6 +4672,8 @@ window.FAMILY_BOARD_CONFIG = {
       }
     }
     p.updated = num(o.updated);
+    /* 예전에 쌓인 점수도 지금의 주간 콤보 규칙에 맞춰 다시 계산해 둔다 */
+    recomputeAllWeeks(p);
     return p;
   }
 
@@ -4628,17 +4682,23 @@ window.FAMILY_BOARD_CONFIG = {
     return p.days[date];
   }
 
-  /* 95% 이상 말하기 1회 → 성공 횟수 +1, 5회면 통과 + 점수(한 번만) */
+  /* 95% 이상 말하기 1회 → 성공 횟수 +1, 5회면 통과 + 점수(한 번만).
+     통과한 날의 점수는 그 주 일~토 연속 일수 콤보(2~7배)로 정해지고,
+     주간 기록 전체를 다시 계산해 앞뒤 날짜의 점수도 함께 맞춘다. */
   function recordSpeak(p, date, level, acc) {
     var lv = levelOf(level);
     var d = p.days[date] ? p.days[date] : null;
     var before = d ? { speaks: d.speaks, passed: d.passed } : { speaks: 0, passed: false };
+    var info;
     if (!(num(acc) >= PASS)) {
+      info = comboInfo(p, date, lv);
       return { ok: false, acc: num(acc), speaks: before.speaks, passed: before.passed, gained: 0,
-               done: before.speaks >= NEED };
+               done: before.speaks >= NEED, combo: info.combo, streak: info.streak, points: info.points };
     }
     if (before.passed) {
-      return { ok: true, already: true, acc: num(acc), speaks: before.speaks, passed: true, gained: 0, done: true };
+      info = comboInfo(p, date, lv);
+      return { ok: true, already: true, acc: num(acc), speaks: before.speaks, passed: true, gained: 0, done: true,
+               combo: info.combo, streak: info.streak, points: info.points };
     }
     d = dayOf(p, date);
     d.level = lv;
@@ -4646,12 +4706,13 @@ window.FAMILY_BOARD_CONFIG = {
     var gained = 0;
     if (d.speaks >= NEED) {
       d.passed = true;
-      d.points = POINTS[lv];
+      recomputeWeek(p, weekStartOf(date));
       gained = d.points;
     }
+    info = comboInfo(p, date, lv);
     p.updated = Date.now();
     return { ok: true, already: false, acc: num(acc), speaks: d.speaks, passed: d.passed, gained: gained,
-             done: d.passed };
+             done: d.passed, combo: info.combo, streak: info.streak, points: info.points };
   }
 
   function examWeekOf(p, weekStart) {
@@ -4694,29 +4755,124 @@ window.FAMILY_BOARD_CONFIG = {
     return { done: true, bonus: WEEK_BONUS, already: false };
   }
 
+  /* ---------- 주간 연속 콤보 ----------
+     한 주는 일요일~토요일. 그 주 안에서 이어진 연속 통과 일수가
+     2일째부터 2콤보, 7일 연속이면 7콤보 — 기본점수 × 콤보.
+     중간에 하루라도 빠지면 연속이 끊겨 다음 통과일은 다시 1배(콤보 없음). */
+  function comboOfStreak(streak) {
+    return streak >= 2 ? Math.min(COMBO_MAX, streak) : 1;
+  }
+
+  /* 한 주 일~토를 순서대로 훑어 날짜별 통과·연속 일수·콤보·점수를 낸다 (값은 바꾸지 않는다) */
+  function weekCombos(p, weekStart) {
+    var ds = weekDates(weekStart), streak = 0, rows = [];
+    for (var i = 0; i < ds.length; i++) {
+      var d = p.days[ds[i]];
+      if (d && d.passed) {
+        streak += 1;
+        var combo = comboOfStreak(streak);
+        var base = POINTS[levelOf(d.level)];
+        rows.push({ date: ds[i], passed: true, streak: streak, combo: combo, base: base, points: base * combo });
+      } else {
+        streak = 0;
+        rows.push({ date: ds[i], passed: false, streak: 0, combo: 0, base: 0, points: 0 });
+      }
+    }
+    return rows;
+  }
+
+  /* 그 주의 통과 기록대로 points 를 다시 써 넣는다 (콤보가 앞뒤 날짜를 바꿀 수 있다) */
+  function recomputeWeek(p, weekStart) {
+    var rows = weekCombos(p, weekStart);
+    for (var i = 0; i < rows.length; i++) {
+      var d = p.days[rows[i].date];
+      if (d) d.points = rows[i].points;
+    }
+    return rows;
+  }
+
+  function recomputeAllWeeks(p) {
+    var seen = {}, k, ws;
+    for (k in p.days) if (has(p.days, k)) seen[weekStartOf(k)] = true;
+    for (k in seen) if (has(seen, k) && parseISO(k)) recomputeWeek(p, k);
+    return p;
+  }
+
+  /* 이 날짜의 콤보 — 아직 통과 전이면 ‘이 날 통과하면’의 값 */
+  function comboInfo(p, date, level) {
+    var day = p.days[date] || null;
+    var passed = !!(day && day.passed);
+    var ws = weekStartOf(date);
+    var run = 0, d = passed ? date : addDays(date, -1);
+    while (run < COMBO_MAX) {
+      if (weekStartOf(d) !== ws) break;          /* 일요일 앞은 지난 주 — 매주 초기화 */
+      var x = p.days[d];
+      if (!x || !x.passed) break;
+      run += 1;
+      d = addDays(d, -1);
+    }
+    var streak = passed ? run : Math.min(COMBO_MAX, run + 1);
+    var combo = comboOfStreak(streak);
+    var lv = levelOf(level || (day && day.level) || '중급');
+    var base = POINTS[lv];
+    return { date: date, passed: passed, level: lv, streak: streak, combo: combo,
+             base: base, points: base * combo };
+  }
+
+  /* 이번 주에 지금까지 이어진 연속 일수 (오늘 아직 통과 전이면 어제까지) */
+  function currentStreak(p, today) {
+    var info = comboInfo(p, today);
+    return info.passed ? info.streak : Math.max(0, info.streak - 1);
+  }
+
+  /* 그 주의 미션 점수 — 콤보를 적용해 기록에서 다시 센다 */
+  function weekScore(p, weekStart) {
+    var ds = weekDates(weekStart), streak = 0, total = 0;
+    for (var i = 0; i < ds.length; i++) {
+      var d = p.days[ds[i]];
+      if (d && d.passed) {
+        streak += 1;
+        total += POINTS[levelOf(d.level)] * comboOfStreak(streak);
+      } else {
+        streak = 0;
+      }
+    }
+    return total;
+  }
+
+  /* 총점은 저장된 points 가 아니라 주간 통과 기록에서 다시 센다 —
+     뒤늦게 지난 날을 채워 콤보가 바뀌어도 총점이 어긋나지 않는다 */
   function scoreOf(p) {
-    var total = 0, k;
-    for (k in p.days) if (has(p.days, k)) total += num(p.days[k].points);
+    var total = 0, seen = {}, k, ws;
+    for (k in p.days) {
+      if (!has(p.days, k)) continue;
+      ws = weekStartOf(k);
+      if (!parseISO(ws) || has(seen, ws)) continue;
+      seen[ws] = true;
+      total += weekScore(p, ws);
+    }
     for (k in p.weeks) if (has(p.weeks, k)) total += num(p.weeks[k].bonus);
     return Math.round(total);
   }
 
   function weekStats(p, weekStart) {
-    var ds = weekDates(weekStart), passed = 0;
-    for (var i = 0; i < ds.length; i++) {
+    var ds = weekDates(weekStart), passed = 0, speaks = 0, best = 0, i;
+    var rows = weekCombos(p, weekStart);
+    for (i = 0; i < ds.length; i++) {
       var d = p.days[ds[i]];
       if (d && d.passed) passed++;
+      if (d) speaks += d.speaks;
+      if (rows[i].combo > best) best = rows[i].combo;
     }
     var w = p.weeks[weekStart];
     return {
       passedDays: passed,
-      speaks: (function () {
-        var n = 0;
-        for (var j = 0; j < ds.length; j++) { if (p.days[ds[j]]) n += p.days[ds[j]].speaks; }
-        return n;
-      })(),
+      speaks: speaks,
       examDone: !!(w && w.done),
-      bonus: w ? num(w.bonus) : 0
+      bonus: w ? num(w.bonus) : 0,
+      bestCombo: best,
+      combos: rows,
+      points: weekScore(p, weekStart)
     };
   }
 
@@ -4724,9 +4880,11 @@ window.FAMILY_BOARD_CONFIG = {
     var ws = weekStartOf(todayStr), rows = [];
     for (var i = 0; i < PEOPLE.length; i++) {
       var pp = PEOPLE[i], p = map[pp.id] || emptyProgress(), st = weekStats(p, ws);
+      var run = currentStreak(p, todayStr);
       rows.push({
         id: pp.id, name: pp.name, emoji: pp.emoji, order: i,
-        score: scoreOf(p), days: st.passedDays, exam: st.examDone
+        score: scoreOf(p), days: st.passedDays, exam: st.examDone,
+        streak: run, combo: comboOfStreak(run), bestCombo: st.bestCombo, weekPoints: st.points
       });
     }
     rows.sort(function (a, b) {
@@ -4836,6 +4994,13 @@ window.FAMILY_BOARD_CONFIG = {
     examProgress: examProgress,
     markExam: markExam,
     finishWeek: finishWeek,
+    COMBO_MAX: COMBO_MAX,
+    comboOfStreak: comboOfStreak,
+    weekCombos: weekCombos,
+    recomputeWeek: recomputeWeek,
+    comboInfo: comboInfo,
+    currentStreak: currentStreak,
+    weekScore: weekScore,
     scoreOf: scoreOf,
     weekStats: weekStats,
     leaderboard: leaderboard,
@@ -5125,9 +5290,11 @@ window.FAMILY_BOARD_CONFIG = {
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       var rank = i < 3 ? medals[i] : (i + 1) + '위';
-      html += '<li class="en-rank-row' + (r.id === state.learner ? ' is-me' : '') + '">' +
+      var comboHTML = r.combo >= 2
+        ? '<span class="en-combo">🔥 ' + r.combo + '콤보</span>' : '';
+      html += '<li class="en-rank-row' + (r.id === state.learner ? ' is-me' : '') + '" data-rank-id="' + r.id + '">' +
               '<span class="en-rk" aria-hidden="true">' + rank + '</span>' +
-              '<span class="en-who"><span aria-hidden="true">' + r.emoji + '</span> ' + esc(r.name) + '</span>' +
+              '<span class="en-who"><span aria-hidden="true">' + r.emoji + '</span> ' + esc(r.name) + comboHTML + '</span>' +
               '<span class="en-pt">' + r.score + '<small>점</small></span>' +
               '<span class="en-meta">이번 주 ' + r.days + '일 · 토요일 시험 ' + (r.exam ? '✅' : '—') + '</span>' +
               '</li>';
@@ -5135,8 +5302,11 @@ window.FAMILY_BOARD_CONFIG = {
     list.innerHTML = html;
     var rule = $('en-rule');
     if (rule) {
-      rule.innerHTML = '매일 미션 통과(95% 이상으로 ' + NEED + '번 말하기) — 초급 <b>15점</b> · 중급 <b>20점</b> · ' +
-                       '고급 <b>30점</b><br>토요일 통합 시험 통과(일~토 7문장 영작+말하기) — <b>+' + WEEK_BONUS + '점</b>';
+      rule.innerHTML = '매일 미션 통과(95% 이상으로 ' + NEED + '번 말하기) — 초급 <b>15점</b> · 중급 <b>20점</b> · '
+                     + '고급 <b>30점</b><br>'
+                     + '한 주(일~토) <b>2일 연속</b>부터 <b>2콤보</b> — 3일 연속 ×3 … 7일 연속 <b>×7</b>, '
+                     + '매주 일요일 콤보 초기화<br>'
+                     + '토요일 통합 시험 통과(일~토 7문장 영작+말하기) — <b>+' + WEEK_BONUS + '점</b>';
     }
   }
 
@@ -5163,11 +5333,15 @@ window.FAMILY_BOARD_CONFIG = {
       if (d === today) cls += ' is-today';
       if (day && day.passed) cls += ' is-pass';
       else if (day && day.speaks > 0) cls += ' is-half';
+      var combo = 0;
+      if (day && day.passed) combo = CORE.comboInfo(p, d).combo;
       html += '<button type="button" class="' + cls + '" data-date="' + d + '"' +
-              ' aria-label="' + CORE.fmtDot(d) + ' ' + DAY_NAMES[CORE.weekday(d)] + '요일' + '">' +
+              ' aria-label="' + CORE.fmtDot(d) + ' ' + DAY_NAMES[CORE.weekday(d)] + '요일' +
+              (combo >= 2 ? ' ' + combo + '콤보' : '') + '">' +
               '<span class="en-dow">' + DAY_NAMES[CORE.weekday(d)] + '</span>' +
               '<span class="en-dnum">' + CORE.fmtDot(d) + '</span>' +
               '<i class="en-mark" aria-hidden="true"></i>' +
+              (combo >= 2 ? '<span class="en-dcombo" aria-hidden="true">🔥' + combo + '</span>' : '') +
               '</button>';
     }
     box.innerHTML = html;
@@ -5231,18 +5405,30 @@ window.FAMILY_BOARD_CONFIG = {
     var p = progress[state.learner];
     var day = p.days[d] || { speaks: 0, passed: false, points: 0, level: list[0].level };
     var lv = list[0].level;
+    var ci = CORE.comboInfo(p, d, lv);       /* 이 날 통과 시(또는 통과한) 콤보 */
     var dots = '';
     for (var j = 0; j < NEED; j++) dots += '<i class="' + (j < day.speaks ? 'on' : '') + '"></i>';
     var head;
     if (day.passed) {
-      head = '오늘 미션 통과! <b>+' + day.points + '점</b> 받았어요 🎉';
+      head = '오늘 미션 통과! <b>+' + ci.points + '점</b> 받았어요 🎉';
     } else {
-      head = '95% 이상으로 <b>' + NEED + '번</b> 말하면 통과 — <b>' + POINTS[lv] + '점</b>';
+      head = '95% 이상으로 <b>' + NEED + '번</b> 말하면 통과 — <b>' + ci.points + '점</b>';
     }
+    var badgeCls = 'en-cbadge' + (ci.combo >= 2 && ci.passed ? ' is-on' : '');
+    var badgeMain = ci.combo >= 2
+      ? '🔥 <b>' + ci.combo + '콤보</b> ' + (ci.passed ? '달성' : '예정') + ' · ' + (ci.passed ? '+' : '') + ci.points + '점'
+      : '콤보 없음 · ' + (day.passed ? '+' : '') + ci.points + '점';
+    var badgeSub = ci.combo >= 2
+      ? (ci.passed ? '연속 ' + ci.streak + '일째' : '이 날 통과하면')
+      : (day.passed ? '연속 1일째' : '내일도 통과하면 2콤보');
+    var comboHTML = '<p class="' + badgeCls + '" id="en-combo">' +
+      '<span class="en-cbadge-main">' + badgeMain + '</span>' +
+      '<span class="en-cbadge-sub">' + badgeSub + '</span></p>';
     mission.innerHTML =
       '<div class="en-mission-top"><span class="en-mission-title">오늘의 미션</span>' +
         '<span class="en-lv ' + lvClass(lv) + '">' + esc(lv) + '</span>' +
         '<span class="en-count"><b>' + day.speaks + '</b>/' + NEED + '</span></div>' +
+      comboHTML +
       '<p class="en-mission-line">' + head + '</p>' +
       '<div class="en-dots" aria-hidden="true">' + dots + '</div>' +
       '<p class="en-mission-note" id="en-srNote" hidden></p>';
@@ -5374,7 +5560,8 @@ window.FAMILY_BOARD_CONFIG = {
       var html = '<p class="en-heard">들은 말: “' + esc(text) + '”</p>' +
         '<p class="en-acc">일치율 <b>' + acc + '%</b>' +
         (acc >= PASS ? ' — 통과!' : ' — 95% 이상이면 성공') + '</p>';
-      if (res.gained) html += '<p class="en-gain">오늘 미션 통과! +' + res.gained + '점 🎉</p>';
+      if (res.gained) html += '<p class="en-gain">오늘 미션 통과! ' +
+        (res.combo >= 2 ? '🔥 ' + res.combo + '콤보 · ' : '') + '+' + res.gained + '점 🎉</p>';
       else if (res.already) html += '<p class="en-gain">오늘 미션은 이미 통과했어요 (5/5)</p>';
       else if (res.ok) html += '<p class="en-gain">성공 ' + res.speaks + '/' + NEED + '</p>';
       micOut(i, html, acc >= PASS ? 'is-good' : 'is-mid');
