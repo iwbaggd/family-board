@@ -5077,7 +5077,8 @@ window.FAMILY_BOARD_CONFIG = {
 
   function errText(err) {
     if (err === 'unsupported') {
-      return '이 환경(웹뷰 등)에서는 말하기 인식이 안 돼요. 크롬·사파리 브라우저에서 열면 쓸 수 있어요. 영작 시험은 그대로 할 수 있어요.';
+      return '이 브라우저에서는 말하기 인식이 안 돼요. 안드로이드 크롬으로 열면 쓸 수 있어요. ' +
+        '영작 시험과 미리듣기는 그대로 할 수 있어요.';
     }
     if (err === 'not-allowed' || err === 'service-not-allowed') {
       return '마이크 사용을 허락해 주세요. 주소창 옆 자물쇠 → 마이크 → 허용.';
