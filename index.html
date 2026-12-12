@@ -5704,6 +5704,7 @@ window.FAMILY_BOARD_CONFIG = {
     var recs = currentRecs(), keys = [], k;
     for (k in recs) if (has(recs, k) && k.indexOf('exam:') === 0) keys.push(k);
     for (var i = 0; i < keys.length; i++) dropRec(keys[i]);
+    for (k in state.recNotes) if (has(state.recNotes, k) && k.indexOf('exam:') === 0) delete state.recNotes[k];
   }
 
   /* 학습자·날짜가 바뀌면 결과·녹음을 통째로 새로 시작한다 */
