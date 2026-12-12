@@ -1,7 +1,7 @@
 {
   "name": "우리 가족 보드",
   "short_name": "가족보드",
-  "description": "버킷리스트와 할 일을 한 화면에서 — 우리 가족 보드",
+  "description": "버킷리스트·할 일·영어 회화를 한 화면에서 — 우리 가족 보드",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
