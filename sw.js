@@ -1,11 +1,14 @@
 /* 우리 가족 보드 — 서비스 워커
    · 앱 껍데기(index.html, manifest, 아이콘)는 캐시해 두고 오프라인에서도 연다.
+   · 영어 미리듣기 MP3(audio/*.mp3)는 처음 받을 때 복사해 두어, 전에 들은 문장은
+     오프라인에서도 재생된다. <audio> 는 Range 요청을 보내므로 Range 없는 요청으로
+     받아 통짜로 캐시한다 (206 부분 응답은 Cache API 에 넣을 수 없다).
    · Firebase Realtime Database 요청(/rooms/... 또는 다른 오리진)은 손대지 않고
      네트워크로 그대로 통과시킨다. (실시간 구독 EventSource 포함)
 */
 'use strict';
 
-const VERSION = 'family-board-v5';
+const VERSION = 'family-board-v6';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 
@@ -77,6 +80,29 @@ async function cacheFirst(request) {
   }
 }
 
+function isAudioFile(url) {
+  return /\/audio\/[^/]+\.mp3$/.test(url.pathname);
+}
+
+/* 미리듣기 MP3 — 한 번 받으면 캐시에서 바로 재생 (오프라인 포함) */
+async function audioFirst(request) {
+  const key = new Request(request.url, { credentials: 'same-origin' });
+  const hit = await caches.match(key);
+  if (hit) return hit;
+  try {
+    const res = await fetch(key);
+    if (res && res.ok && res.status === 200) {
+      const cache = await caches.open(RUNTIME_CACHE);
+      cache.put(key, res.clone());
+    }
+    return res;
+  } catch (err) {
+    const cached = await caches.match(key);
+    if (cached) return cached;
+    throw err;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;                       // 쓰기는 네트워크로
@@ -92,6 +118,10 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request));
+    return;
+  }
+  if (isAudioFile(url)) {
+    event.respondWith(audioFirst(request));
     return;
   }
   event.respondWith(cacheFirst(request));

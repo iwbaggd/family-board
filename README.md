@@ -6,10 +6,11 @@
 ```
 index.html          세 보드 + 저장 어댑터 (이 파일 하나에 모든 화면이 들어 있습니다)
 manifest.json       앱 이름·색·아이콘 (display: standalone)
-sw.js               앱 껍데기 캐시 + 오프라인 폴백 (Firebase 요청은 그대로 통과)
+sw.js               앱 껍데기 캐시 + 오프라인 폴백 (Firebase 요청은 그대로 통과, 미리듣기 MP3 는 캐시)
 icons/icon-192.png  홈 화면 아이콘
 icons/icon-512.png  홈 화면 아이콘 (maskable 겸용)
 icons/icon-180.png  아이폰 홈 화면 아이콘
+audio/2026-12-12.mp3 영어 미리듣기 음성 (내장 21개 레슨, 하루 한 파일 · 모두 합쳐 약 430KB)
 ```
 
 ## 쓰는 법
@@ -29,9 +30,16 @@ icons/icon-180.png  아이폰 홈 화면 아이콘
   고급 코랄-퍼플), 영어 문장, 한국어 뜻, 💡 **어떤 상황에서 쓰나요?**(직역과 다른 은유·관용 표현이거나
   실제로 꺼내 쓰는 상황·상대·분위기), 핵심 문법·단어, 강세·연음(`‿`) 포인트.
   🔊 보통 속도(1.0x) / 🐢 천천히(0.75x)로 미리 듣고, 🎤 말하기 연습으로 따라 말합니다.
-  미리듣기는 안드로이드 크롬에서도 소리가 나도록, 말하던 문장을 끊은 직후가 아니라 잠깐 쉬었다
-  다시 말하고(크롬이 끊자마자 부른 말을 무음으로 버리는 문제 회피) 멈춰 있으면 `resume()` 으로 풉니다.
-  소리를 낼 수 없는 브라우저·기기(TTS 없음·음성 미설치)면 카드 위에 안내 한 줄을 띄웁니다.
+  미리듣기는 **미리 만들어 둔 MP3**(`audio/<날짜>.mp3`, 미국식 영어)로 재생합니다 — 기기의 영어 TTS
+  음성이 없거나 안드로이드 브레이브처럼 `speechSynthesis` 가 무음이 되는 브라우저에서도 소리가 납니다.
+  0.75x 는 같은 파일을 0.75 배속(`playbackRate`)으로 들려주고, 버튼을 누른 그 순간 재생을 시작합니다
+  (모바일 브라우저의 자동재생 규칙). 가족이 Firebase 로 더한 레슨처럼 MP3 가 없는 문장만 예전처럼
+  `speechSynthesis` 로 읽어 주고, 그마저 안 되는 기기에는 카드 위에 안내 한 줄을 띄웁니다.
+- **내 목소리 녹음 · 다시 듣기** — 🎤 말하기 연습을 누르면 인식과 함께 내 목소리도 녹음되어,
+  결과 옆에 **▶️ 내 발음 듣기** 플레이어가 생깁니다. 원하는 순간에 따로 녹음하는
+  **🎙️ 내 목소리만 녹음** 버튼도 있어, 인식과 마이크를 동시에 못 잡는 안드로이드 기기에서도
+  내 발음을 녹음해 들을 수 있습니다. 새로 녹음하거나 학습자·날짜를 바꾸면 지난 녹음 파일은
+  메모리에 남기지 않고 정리합니다.
 - **말하기 채점** — 브라우저 음성인식(`SpeechRecognition`, en-US)이 들은 문장을 대소문자·문장부호·
   축약형(`I'm`=`I am`, `don't`=`do not`)을 맞춰 정규화한 뒤 단어+글자 기준 일치율(%)을 냅니다.
   95% 이상이면 성공 1회, 하루 **5회**를 채우면 그날 미션 통과로 점수가 쌓입니다(중복 적립 없음).
@@ -85,6 +93,10 @@ Firebase 에 날짜별 레슨을 올리면 내장 레슨과 합쳐지고, 같은
 `usage`(또는 `situation`·`context`)를 넣으면 카드에 💡 **어떤 상황에서 쓰나요?** 로 보입니다.
 같은 문장을 Firebase 로 덮어쓸 때 `usage` 를 비워 두면 내장 레슨의 설명을 그대로 씁니다.
 
+Firebase 로 더한 레슨에는 MP3 가 없으니, 그 문장의 미리듣기는 기기의 영어 음성(`speechSynthesis`)으로
+들려줍니다. 내장 레슨처럼 MP3 로 만들고 싶으면 `../family-pwa-build/parts/english.js` 의 `LESSONS` 에
+문장을 넣고 `python3 projects/family-pwa-build/make_audio.py` 를 돌리면 됩니다.
+
 ## 지금 저장되는 곳
 
 **Firebase Realtime Database** 에 저장되고, 같은 방 이름을 쓰는 기기끼리 실시간으로 맞춰집니다.
@@ -137,6 +149,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 아래처럼 넣으면 동�
 
 ```bash
 python3 projects/family-pwa-build/make_icons.py   # 아이콘
+python3 projects/family-pwa-build/make_audio.py   # 미리듣기 MP3 (없는 날짜만, --force 로 전부)
 python3 projects/family-pwa-build/build.py        # index.html (세 원본 앱을 합쳐 스코프)
 python3 projects/family-pwa-build/checks/data_check.py   # 문법 + 데이터 계층 (영어 채점·점수 포함)
 LD_LIBRARY_PATH=/workspace/tmp/libs/usr/lib/x86_64-linux-gnu \
