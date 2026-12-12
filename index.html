@@ -1868,6 +1868,18 @@
   color:var(--sh-accent,#b45c37);
   text-align:center;
 }
+.en-saymsg{
+  margin:8px 2px 0;
+  padding:8px 10px;
+  border-radius:10px;
+  background:rgba(180,92,55,.10);
+  border:1px solid rgba(180,92,55,.22);
+  font-size:12.5px;
+  line-height:1.5;
+  color:var(--sh-accent,#b45c37);
+  text-align:center;
+}
+.en-saymsg[hidden]{display:none}
 
 /* ---------- 넓은 화면 ---------- */
 @media (min-width:720px){
@@ -2349,6 +2361,8 @@ body{
     <button type="button" class="en-sub" role="tab" data-mode="today" aria-selected="true">🗣️ 오늘의 회화</button>
     <button type="button" class="en-sub" role="tab" data-mode="exam" aria-selected="false">📝 토요일 누적 시험</button>
   </div>
+
+  <p class="en-saymsg" id="en-sayMsg" role="status" aria-live="polite" hidden></p>
 
   <section class="en-panel" id="en-today" role="tabpanel" aria-label="오늘의 회화">
     <div class="en-datebar">
@@ -5099,6 +5113,7 @@ window.FAMILY_BOARD_CONFIG = {
     examWeek: '',
     examIndex: 0,
     examMsg: '',
+    sayMsg: '',            /* 미리듣기 안내 (소리를 낼 수 없을 때) */
     /* 말하기 결과는 DOM 이 아니라 상태에 둔다 — Firebase 동기화 등으로 render() 가
        다시 불려도 결과 박스·일치율·단어 표시가 그대로 다시 그려진다.
        micCtx(학습자|날짜)가 바뀌면 그 판의 결과는 버린다. */
@@ -5240,36 +5255,123 @@ window.FAMILY_BOARD_CONFIG = {
 
   function dayLessons(date) { return CORE.lessonList(date, remoteLessons); }
 
-  /* ---------- 소리 · 듣기 ---------- */
+  /* ---------- 소리 · 듣기 ----------
+     안드로이드 크롬의 speechSynthesis 는
+       · cancel() 직후 같은 tick 에 speak() 하면 새 문장을 무음으로 버리고(가장 흔한 원인),
+       · 화면을 떠났다 오면 paused 상태로 굳어 speak() 가 먹지 않으며,
+       · 첫 호출 때 getVoices() 가 비어 있다.
+     그래서 목소리 목록을 미리 받아 두고, 말하던 것이 있으면 cancel 뒤 잠깐 쉬었다 말하며,
+     paused 면 resume() 한 뒤 speak() 한다. 다만 iOS 처럼 사용자 클릭 안에서 곧바로
+     speak() 해야 소리가 나는 브라우저가 있으므로, 말하던 것이 없을 때는 지연 없이 말한다. */
+  var voices = [];
+  var speakSeq = 0;
+  var speakTimer = null;
+
+  function synth() {
+    return ('speechSynthesis' in window && window.speechSynthesis) ? window.speechSynthesis : null;
+  }
+
+  function speechOK() {
+    return !!synth() && typeof window.SpeechSynthesisUtterance === 'function';
+  }
+
+  function refreshVoices() {
+    var s = synth();
+    if (!s || typeof s.getVoices !== 'function') return voices;
+    try { voices = s.getVoices() || []; } catch (e) { voices = []; }
+    return voices;
+  }
+
   function pickVoice() {
+    var vs = refreshVoices();
+    var fallback = null;
+    for (var i = 0; i < vs.length; i++) {
+      var lang = String(vs[i].lang || '').toLowerCase();
+      if (lang === 'en-us') return vs[i];
+      if (!fallback && lang.indexOf('en') === 0) fallback = vs[i];
+    }
+    return fallback;
+  }
+
+  /* 목소리 목록은 첫 호출에 비어 있다가 voiceschanged 로 늦게 채워진다 */
+  function watchVoices() {
+    var s = synth();
+    if (!s) return;
+    refreshVoices();
     try {
-      var vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-      var fallback = null;
-      for (var i = 0; i < vs.length; i++) {
-        var lang = String(vs[i].lang || '');
-        if (lang.toLowerCase() === 'en-us') return vs[i];
-        if (!fallback && lang.toLowerCase().indexOf('en') === 0) fallback = vs[i];
-      }
-      return fallback;
-    } catch (e) { return null; }
+      if (typeof s.addEventListener === 'function') s.addEventListener('voiceschanged', refreshVoices);
+      else s.onvoiceschanged = refreshVoices;
+    } catch (e) {}
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      try { var ss = synth(); if (ss && ss.paused) ss.resume(); } catch (e) {}
+    });
+  }
+
+  /* 미리듣기 안내 — 소리를 낼 수 없을 때 카드 위에 한 줄로 알린다 */
+  function sayMsg(text) {
+    state.sayMsg = String(text === null || text === undefined ? '' : text);
+    var el = $('en-sayMsg');
+    if (!el) return;
+    el.textContent = state.sayMsg;
+    el.hidden = !state.sayMsg;
   }
 
   function speak(text, rate) {
-    if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
-      state.examMsg = '이 브라우저에서는 소리 내어 읽기를 쓸 수 없어요.';
-      renderAll();
+    var line = String(text === null || text === undefined ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!line) return;
+    var speed = Number(rate);
+    if (!isFinite(speed) || speed <= 0) speed = 1;
+    var s = synth();
+    if (!s || !speechOK()) {
+      sayMsg('이 브라우저에서는 소리 내어 읽기를 쓸 수 없어요. 크롬 앱으로 열면 미리듣기를 쓸 수 있어요.');
       return;
     }
-    try { window.speechSynthesis.cancel(); } catch (e) {}
-    try {
-      var u = new window.SpeechSynthesisUtterance(String(text));
+    var seq = ++speakSeq;
+    if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
+
+    var busy = false;
+    try { busy = !!(s.speaking || s.pending); } catch (e) { busy = false; }
+    try { s.cancel(); } catch (e) {}          /* 겹쳐 말하지 않는다 */
+    if (!busy) sayMsg('');                    /* 새로 누르면 지난 안내는 지운다 */
+
+    var run = function () {
+      speakTimer = null;
+      if (seq !== speakSeq) return;           /* 그 사이 다른 버튼을 눌렀다 */
+      var ss = synth();
+      if (!ss) return;
+      try { if (ss.paused) ss.resume(); } catch (e) {}   /* 안드로이드: 멈춘 채로 굳은 상태 풀기 */
+      var u;
+      try {
+        u = new window.SpeechSynthesisUtterance(line);
+      } catch (e) {
+        sayMsg('소리를 준비하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+        return;
+      }
       u.lang = 'en-US';
-      u.rate = rate;
+      u.rate = speed;
       u.pitch = 1;
+      u.volume = 1;
       var v = pickVoice();
-      if (v) u.voice = v;
-      window.speechSynthesis.speak(u);
-    } catch (e) {}
+      if (v) u.voice = v;                     /* 목록이 비었으면 브라우저가 lang 으로 고른다 */
+      u.onstart = function () { if (seq === speakSeq) sayMsg(''); };
+      u.onerror = function (ev) {
+        var err = (ev && ev.error) ? String(ev.error) : '';
+        if (err === 'canceled' || err === 'interrupted') return;   /* 우리가 끊은 것 */
+        if (seq !== speakSeq) return;
+        sayMsg('소리를 내지 못했어요' + (err ? ' (' + err + ')' : '') +
+               '. 기기 음량과 영어 음성(TTS) 설정을 확인해 주세요.');
+      };
+      try {
+        ss.speak(u);
+      } catch (e) {
+        if (seq === speakSeq) sayMsg('소리를 내지 못했어요. 기기 음량과 영어 음성(TTS) 설정을 확인해 주세요.');
+      }
+    };
+
+    /* 말하던 것을 끊은 직후 같은 tick 에 speak 하면 안드로이드 크롬이 무음으로 버린다 */
+    if (busy) speakTimer = setTimeout(run, 120);
+    else run();
   }
 
   function supportsSR() {
@@ -6000,6 +6102,7 @@ window.FAMILY_BOARD_CONFIG = {
   /* ---------- 시작 ---------- */
   function boot() {
     makeStores();
+    watchVoices();          /* 목소리 목록·paused 상태를 미리 준비해 둔다 */
     var saved = lsGet(LEARNER_KEY);
     state.learner = byId(saved || 'dad').id;
     state.mode = 'today';
