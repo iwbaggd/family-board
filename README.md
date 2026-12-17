@@ -11,8 +11,8 @@ icons/icon-192.png  홈 화면 아이콘
 icons/icon-512.png  홈 화면 아이콘 (maskable 겸용)
 icons/icon-180.png  아이폰 홈 화면 아이콘
 audio/2026-12-12.mp3 영어 미리듣기 음성 (내장 21개 레슨, 하루 한 파일 · 모두 합쳐 약 430KB)
-audio/words/*.mp3    지문 단어 발음 (단어 하나짜리, 문장 MP3 와 같은 목소리)
-audio/words/index.json  어떤 단어 파일이 있는지 알려 주는 목록(매니페스트)
+audio/words/*.mp3    지문 단어·숙어 발음 (한 단어 또는 한 덩어리 숙어, 문장 MP3 와 같은 목소리)
+audio/words/index.json  어떤 발음 파일이 있는지 알려 주는 목록(매니페스트)
 ```
 
 ## 쓰는 법
@@ -37,7 +37,7 @@ audio/words/index.json  어떤 단어 파일이 있는지 알려 주는 목록(�
   0.75x 는 같은 파일을 0.75 배속(`playbackRate`)으로 들려주고, 버튼을 누른 그 순간 재생을 시작합니다
   (모바일 브라우저의 자동재생 규칙). 가족이 Firebase 로 더한 레슨처럼 MP3 가 없는 문장만 예전처럼
   `speechSynthesis` 로 읽어 주고, 그마저 안 되는 기기에는 카드 위에 안내 한 줄을 띄웁니다.
-- **지문의 단어만 듣기** — 영어 문장의 단어를 톡 누르면 그 단어만 들려줍니다. 문장 MP3 와 **같은 목소리**로
+- **지문의 단어·숙어만 듣기** — 영어 문장의 단어를 톡 누르면 그 단어만 들려줍니다. 문장 MP3 와 **같은 목소리**로
   미리 만들어 둔 단어 파일(`audio/words/<slug>.mp3`, edge-tts Jenny)을 재생하므로, 말하기 채점이 계속
   엉뚱하게 알아듣는 단어(예: `checking`→`talking`)의 실제 발음을 확인할 때 씁니다. 누른 단어는 0.5초 남짓
   민트색으로 표시되고, 재생 중이던 문장 소리는 먼저 멈춥니다. 파일 이름은 소문자에서 아포스트로피·구두점을
@@ -45,6 +45,13 @@ audio/words/index.json  어떤 단어 파일이 있는지 알려 주는 목록(�
   없는 단어(가족이 나중에 더한 문장)는 기기 영어 음성으로 대신 읽습니다(목소리는 다를 수 있음).
   문장 속 단어는 `<button>` 이라 키보드 Tab·Enter 로도 들을 수 있고, 320px 폭에서도 단어가 쪼개지지 않고
   문장부호는 단어 안에 그대로 남습니다. 말하기 채점 결과의 단어별 ✓/✗ 는 눌러도 소리가 나지 않습니다.
+- **숙어·구동사는 한 덩어리로** — `a little` · `go ahead` · `turn down` · `a short break` 처럼 붙여 읽어야 하는
+  표현은 단어로 쪼개지 않고 **한 버튼**으로 묶어 밑줄·하이라이트·재생이 한 번에 됩니다(`.en-w.en-ph`).
+  단어 파일도 한 덩어리(`a-little.mp3` · `turn-down.mp3`)라서, “a little” 이 ‘에이’ + ‘리틀’ 로 끊기지 않고
+  ‘어리를’ 에 가깝게 이어 읽힙니다. 단독 `a` 는 알파벳 이름 ‘에이’ 로 읽혀서 아예 만들지 않습니다.
+  묶을 표현은 `parts/english.js` 의 `COMMON_PHRASES`(모든 문장 공통)와 레슨의 `phrases`(그 문장만)에 있고,
+  대소문자·문장부호를 무시하며 긴 표현이 먼저 맞습니다(`cut down on` > `cut down`).
+  `worth`·`checking` 처럼 하나씩 따로 들어 보고 싶은 단어는 묶지 않고 그대로 둡니다.
 - **내 발음 녹음 (🎙️)** — 🎤 말하기 연습 **옆의 작은 보조 버튼**입니다. 한 번 누르면 녹음이 시작되고
   버튼이 `⏹ 녹음 끝내기` 로 바뀌며, 다시 누르면 카드 아래에 **▶️ 내 발음 듣기** + 인라인 플레이어가 남습니다.
   채점(🎤 음성인식)과 녹음(🎙️ 마이크)은 **한 번에 하나만** 돕니다 — 안드로이드에서 둘이 마이크를 동시에 잡으면
@@ -99,15 +106,20 @@ Firebase 에 날짜별 레슨을 올리면 내장 레슨과 합쳐지고, 같은
 
 ```jsonc
 // /rooms/<familyRoomId>/english/lessons/2026-12-27
-{ "en": "See you tomorrow.", "ko": "내일 봐요.", "level": "초급",
+{ "en": "I'm running a little late — see you at seven o'clock.", "ko": "조금 늦을 것 같아요 — 7시에 봐요.", "level": "초급",
   "usage": "헤어질 때 가볍게 인사하는 말 — 친구·동료 누구에게나. 내일 또 보자는 뜻이에요.",
   "grammar": "See you ~ — 헤어질 때 인사",
   "words": [["see you", "또 봐요"]],
+  "phrases": ["see you"],
   "stress": "See you to**MOR**row.", "liaison": "see‿you → '씨유'" }
 
 // 하루에 여러 문장을 넣고 싶으면
 { "sentences": [ { "en": "...", "ko": "...", "level": "중급" }, { "en": "...", "ko": "..." } ] }
 ```
+
+`phrases` 는 그 문장에서 **한 덩어리로 읽을 숙어**입니다(없으면 `COMMON_PHRASES` 의 공통 숙어만 묶입니다).
+`a little`·`go ahead` 처럼 붙여 읽을 표현을 넣으면 지문에서 한 버튼으로 묶이고, 그 숙어 발음 파일도 함께
+만들 수 있습니다(`make_word_audio.py`).
 
 `usage`(또는 `situation`·`context`)를 넣으면 카드에 💡 **어떤 상황에서 쓰나요?** 로 보입니다.
 같은 문장을 Firebase 로 덮어쓸 때 `usage` 를 비워 두면 내장 레슨의 설명을 그대로 씁니다.
@@ -169,7 +181,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 아래처럼 넣으면 동�
 ```bash
 python3 projects/family-pwa-build/make_icons.py   # 아이콘
 python3 projects/family-pwa-build/make_audio.py   # 미리듣기 MP3 (없는 날짜만, --force 로 전부)
-python3 projects/family-pwa-build/make_word_audio.py  # 지문 단어 발음 (없는 단어만, --force 로 전부)
+python3 projects/family-pwa-build/make_word_audio.py  # 지문 단어·숙어 발음 (없는 것만, --prune 로 안 쓰는 파일 정리)
 python3 projects/family-pwa-build/build.py        # index.html (세 원본 앱을 합쳐 스코프)
 python3 projects/family-pwa-build/checks/data_check.py   # 문법 + 데이터 계층 (영어 채점·점수 포함)
 LD_LIBRARY_PATH=/workspace/tmp/libs/usr/lib/x86_64-linux-gnu \

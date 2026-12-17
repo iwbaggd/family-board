@@ -1550,6 +1550,15 @@
   text-decoration-color:transparent;
 }
 .en-w:focus-visible{outline:2px solid var(--sh-accent,#b45c37); outline-offset:2px}
+/* 숙어·구동사·관용 표현(a little · go ahead · turn down …)은 한 덩어리 버튼 하나다.
+   · 밑줄이 묶음 안에서 끊기지 않고 이어진다 (한 버튼의 글자라서 그대로 이어진다).
+   · 묶음 안에서는 줄이 바뀌지 않고(nowrap), 통째로 다음 줄로 넘어간다 —
+     2~3단어짜리 묶음이라 320px 카드 폭에서도 넘치지 않는다.
+   · 한 단어 버튼과 구분되도록 밑줄을 조금 진하게 둔다. */
+.en-w.en-ph{text-decoration-color:rgba(120,92,60,.58); text-underline-offset:3px}
+@media (prefers-color-scheme: dark){
+  .en-w.en-ph{text-decoration-color:rgba(240,217,168,.55)}
+}
 .en-wordhint{
   margin:0 0 8px;
   font-size:12px;
@@ -4645,6 +4654,105 @@ window.FAMILY_BOARD_CONFIG = {
     }
   };
 
+  /* ---------- 1b. 숙어 · 구동사 · 관용 표현 (한 덩어리로 발음) ----------
+     지문의 영어를 공백마다 한 단어씩 쪼개면 “a little” 이 ‘에이’ + ‘리틀’,
+     “go ahead” 가 ‘고’ + ‘어헤드’ 처럼 끊겨 들린다. 그래서 아래 표현은
+     단어 버튼 하나가 아니라 **한 덩어리 버튼 하나**로 만들고, 발음도 한 덩어리
+     MP3(audio/words/a-little.mp3)로 들려준다.
+
+     · 대소문자·문장부호는 무시하고 맞춘다 (“A little,” 도 'a little').
+     · 긴 표현이 먼저 맞는다(longest match): 'cut down on' > 'cut down',
+       'a short break' > 'a little' 처럼 겹칠 때 긴 쪽을 쓴다.
+     · 어느 문장에나 흔히 나오는 표현은 COMMON_PHRASES 에, 그 문장에만 있는
+       표현은 레슨의 phrases 배열에 둔다 — 둘을 합쳐 쓴다(phrasesOf).
+     · Firebase 로 더한 레슨도 phrases 를 넣으면 그대로 묶인다.
+     · make_word_audio.py 가 같은 목록·같은 규칙으로 MP3 를 만든다(slug 규칙 동일). */
+  var COMMON_PHRASES = [
+    /* 관사 a 가 ‘에이’로 읽히지 않게, a 가 앞에 붙는 짧은 덩어리부터 */
+    'a little', 'a lot', 'a few', 'a bit', 'a glass of', 'a cup of', 'a piece of',
+    'a short break', 'a seat', 'a good idea',
+    /* 구동사 · 관용 표현 */
+    'go ahead', 'stay in', 'go out', 'turn down', 'turn up', 'cut down on', 'cut down',
+    'push back', 'pushed back', 'grab lunch', 'grab a bite',
+    'save a seat', 'avoid the crowd', 'before bed', 'take long',
+    /* 의문 · 인사 · 정해진 말 */
+    'how much', 'how many', 'what time', 'say that again', 'say it again',
+    "seven o'clock", 'do you mind', 'merry christmas', 'looking forward to',
+    'no matter how', 'happy birthday'
+  ];
+
+  /* 비교용 열쇠 — 소문자로 만들고 아포스트로피·문장부호를 뗀다 (don't → dont) */
+  function phraseKey(tok) {
+    return String(tok === null || tok === undefined ? '' : tok).toLowerCase()
+      .replace(/[\u2019']/g, '').replace(/[^a-z0-9]/g, '');
+  }
+
+  /* 'a little' → 'a little' (열쇠 모양). 글자가 없는 토막(—)이 끼면 빈 문자열 */
+  function phraseWords(p) {
+    var toks = String(p === null || p === undefined ? '' : p).split(/\s+/), out = [];
+    for (var i = 0; i < toks.length; i++) {
+      var k = phraseKey(toks[i]);
+      if (!k) return '';
+      out.push(k);
+    }
+    return out.join(' ');
+  }
+
+  /* 숙어 목록 → { 'a little': 'a little' } 찾아보기 표 (같은 목록은 한 번만 만든다) */
+  var PHRASE_CACHE = {};
+  function phraseIndex(list) {
+    var arr = list || [], cacheKey = arr.join('\u0001');
+    if (has(PHRASE_CACHE, cacheKey)) return PHRASE_CACHE[cacheKey];
+    var idx = {};
+    for (var i = 0; i < arr.length; i++) {
+      var w = phraseWords(arr[i]);
+      if (w && w.indexOf(' ') > 0) idx[w] = String(arr[i]);      /* 한 단어짜리는 묶지 않는다 */
+    }
+    PHRASE_CACHE[cacheKey] = idx;
+    return idx;
+  }
+
+  /* 이 레슨에 쓸 숙어 목록 — 공통 + 레슨별 */
+  function phrasesOf(s) {
+    var own = (s && s.phrases && s.phrases.length) ? s.phrases : [];
+    return own.length ? COMMON_PHRASES.concat(own) : COMMON_PHRASES;
+  }
+
+  var PHRASE_MAX_WORDS = 4;      /* 한 묶음은 4단어까지 (‘as a matter of’ 같은 것) */
+
+  /* 문장 → [{ text, space, phrase, words }]
+     · text 를 그대로 이어 붙이면 원문과 100% 같다 (공백도 원문 그대로).
+     · space:true 는 토막 사이의 공백, phrase:true 는 숙어 한 덩어리. */
+  function chunksOf(sentence, phrases) {
+    var text = String(sentence === null || sentence === undefined ? '' : sentence);
+    var parts = text.split(/(\s+)/);
+    var idx = phraseIndex(phrases);
+    var toks = [], i;
+    for (i = 0; i < parts.length; i++) if (parts[i] && !/^\s+$/.test(parts[i])) toks.push(parts[i]);
+    var out = [], p = 0, ti = 0;
+    while (p < parts.length) {
+      var seg = parts[p];
+      if (!seg) { p++; continue; }
+      if (/^\s+$/.test(seg)) { out.push({ text: seg, space: true, phrase: false, words: 0 }); p++; continue; }
+      var hit = 1;
+      for (var n = Math.min(PHRASE_MAX_WORDS, toks.length - ti); n >= 2; n--) {
+        var keys = [], okAll = true;
+        for (var k = 0; k < n; k++) {
+          var kk = phraseKey(toks[ti + k]);
+          if (!kk) { okAll = false; break; }
+          keys.push(kk);
+        }
+        if (okAll && has(idx, keys.join(' '))) { hit = n; break; }
+      }
+      var raw = '';
+      for (var j = 0; j < 2 * hit - 1; j++) raw += (parts[p + j] || '');
+      out.push({ text: raw, space: false, phrase: hit > 1, words: hit });
+      p += 2 * hit - 1;
+      ti += hit;
+    }
+    return out;
+  }
+
   /* ---------- 2. 날짜 ---------- */
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -5148,6 +5256,18 @@ window.FAMILY_BOARD_CONFIG = {
     return '';
   }
 
+  /* phrases — 이 문장에서 한 덩어리로 읽을 숙어 (없으면 공통 목록만 쓴다) */
+  function phraseList(v) {
+    if (!v) return [];
+    if (typeof v === 'string') return [v];
+    if (!Array.isArray(v)) return [];
+    var out = [];
+    for (var i = 0; i < v.length; i++) {
+      if (typeof v[i] === 'string' && v[i].trim()) out.push(v[i].trim());
+    }
+    return out;
+  }
+
   function cleanSentence(o) {
     if (!o) return null;
     if (typeof o === 'string') return { en: o };
@@ -5160,7 +5280,8 @@ window.FAMILY_BOARD_CONFIG = {
       words: o.words || o.vocab || [],
       usage: pickStr(o.usage, o.situation, o.context, o.when),
       stress: o.stress || '',
-      liaison: o.liaison || o.linking || ''
+      liaison: o.liaison || o.linking || '',
+      phrases: phraseList(o.phrases || o.chunks)
     };
   }
 
@@ -5206,7 +5327,8 @@ window.FAMILY_BOARD_CONFIG = {
         words: (r.words && r.words.length) ? r.words : (same ? same.words : []),
         usage: pickStr(r.usage, same ? same.usage : ''),
         stress: r.stress || (same ? same.stress : ''),
-        liaison: r.liaison || (same ? same.liaison : '')
+        liaison: r.liaison || (same ? same.liaison : ''),
+        phrases: (r.phrases && r.phrases.length) ? r.phrases : (same ? same.phrases : [])
       }, 'remote'));
     }
     for (var j = out.length; j < base.length; j++) out.push(withSource(base[j], 'builtin'));
@@ -5216,7 +5338,8 @@ window.FAMILY_BOARD_CONFIG = {
   function withSource(s, src) {
     return {
       en: s.en, ko: s.ko, level: levelOf(s.level), grammar: s.grammar,
-      words: s.words || [], usage: pickStr(s.usage), stress: s.stress || '', liaison: s.liaison || '', source: src
+      words: s.words || [], usage: pickStr(s.usage), stress: s.stress || '', liaison: s.liaison || '',
+      phrases: phraseList(s.phrases), source: src
     };
   }
 
@@ -5229,6 +5352,10 @@ window.FAMILY_BOARD_CONFIG = {
     NEED: NEED,
     DAY_NAMES: DAY_NAMES,
     LESSONS: LESSONS,
+    COMMON_PHRASES: COMMON_PHRASES,
+    chunksOf: chunksOf,
+    phrasesOf: phrasesOf,
+    phraseKey: phraseKey,
     iso: iso,
     parseISO: parseISO,
     addDays: addDays,
@@ -6153,11 +6280,18 @@ window.FAMILY_BOARD_CONFIG = {
      기기 음성(speechSynthesis)으로 넘어간다(그때는 목소리가 다를 수 있다).
      말하기 채점 결과의 단어별 ✓/✗(.en-hm)는 눌러도 소리 나지 않게 그대로 둔다. */
 
-  /* slug — make_word_audio.py 의 slug_of() 와 반드시 같은 규칙 */
+  /* slug — make_word_audio.py 의 slug_of() 와 반드시 같은 규칙.
+     한 단어는 그대로(checking → checking, don't → dont, o'clock → oclock),
+     숙어처럼 여러 단어면 단어 사이를 하이픈으로 잇는다(a little → a-little). */
   function wordSlug(tok) {
-    return String(tok === null || tok === undefined ? '' : tok).toLowerCase()
-      .replace(/[\u2019']/g, '')
-      .replace(/[^a-z0-9]/g, '');
+    var raw = String(tok === null || tok === undefined ? '' : tok).toLowerCase()
+      .replace(/[\u2019']/g, '');
+    var parts = raw.split(/\s+/), out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var s = parts[i].replace(/[^a-z0-9]/g, '');
+      if (s) out.push(s);
+    }
+    return out.join('-');
   }
 
   /* 실제로 읽힐 단어 — 앞뒤 구두점만 떼고 속은 그대로 (don't · o'clock) */
@@ -6183,24 +6317,25 @@ window.FAMILY_BOARD_CONFIG = {
     } catch (e) { WORD_INDEX = null; }
   }
 
-  /* 지문 → 단어 버튼. 문장의 공백은 글자 그대로 남겨 textContent 가 원문과 같다
+  /* 지문 → 단어 버튼. 숙어·구동사·관용 표현은 한 덩어리 버튼 하나(seg.phrase)로 묶는다.
+     문장의 공백은 글자 그대로 남겨 textContent 가 원문과 같다
      (말하기 채점·복사했을 때 문장이 그대로여야 한다). 글자가 없는 토큰(— ! ,)은 그냥 글자. */
-  function wordLineHTML(sentence) {
-    var parts = String(sentence === null || sentence === undefined ? '' : sentence).split(/(\s+)/);
+  function wordLineHTML(sentence, phrases) {
+    var segs = CORE.chunksOf(sentence, phrases);
     var out = '';
-    for (var i = 0; i < parts.length; i++) {
-      var tok = parts[i];
-      if (!tok) continue;
-      if (/^\s+$/.test(tok)) { out += tok; continue; }
-      var say = wordSay(tok);
-      if (!say || !wordSlug(tok)) { out += esc(tok); continue; }
-      out += '<button type="button" class="en-w" data-act="word" data-w="' + esc(tok) + '"' +
-             ' aria-label="' + esc(say) + ' 발음 듣기">' + esc(tok) + '</button>';
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i];
+      if (seg.space) { out += seg.text; continue; }
+      var say = wordSay(seg.text);
+      if (!say || !wordSlug(seg.text)) { out += esc(seg.text); continue; }
+      out += '<button type="button" class="en-w' + (seg.phrase ? ' en-ph' : '') + '" data-act="word"' +
+             ' data-w="' + esc(seg.text) + '"' +
+             ' aria-label="' + esc(say) + ' 발음 듣기">' + esc(seg.text) + '</button>';
     }
     return out;
   }
 
-  var WORD_HINT = '<p class="en-wordhint"><small>단어를 누르면 그 단어만 들려요</small></p>';
+  var WORD_HINT = '<p class="en-wordhint"><small>단어나 숙어를 누르면 그 부분만 들려요</small></p>';
 
   /* 단어 하나만 재생 — 다른 소리를 먼저 끊고, 파일이 있으면 그 파일로, 없으면 기기 음성으로.
      속도는 1.0 고정: 화면의 보통/천천히는 그 문장을 위한 한 번짜리 버튼이라 '지금 속도' 상태가
@@ -6238,7 +6373,7 @@ window.FAMILY_BOARD_CONFIG = {
         '<span class="en-lv ' + lvClass(s.level) + '">' + esc(s.level) + '</span>' +
         (s.source === 'remote' ? '<span class="en-src">가족이 더한 레슨</span>' : '') +
       '</div>' +
-      '<p class="en-line" lang="en">' + wordLineHTML(s.en) + '</p>' +
+      '<p class="en-line" lang="en">' + wordLineHTML(s.en, CORE.phrasesOf(s)) + '</p>' +
       WORD_HINT +
       (s.ko ? '<p class="en-ko">' + esc(s.ko) + '</p>' : '') +
       (s.usage

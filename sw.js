@@ -10,7 +10,7 @@
 */
 'use strict';
 
-const VERSION = 'family-board-v10';
+const VERSION = 'family-board-v11';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 
