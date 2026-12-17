@@ -6222,7 +6222,11 @@ window.FAMILY_BOARD_CONFIG = {
     /* 매니페스트에 있으면 그 파일. 매니페스트를 아직 못 읽었으면(첫 탭이 로딩과 겹침)
        파일 이름 규칙으로 먼저 시도하고, 404 면 기기 음성으로 넘어간다. */
     if (known || !WORD_INDEX) {
-      if (playAudio('audio/words/' + slug + '.mp3', 1, function () { saySynth(say, 1); })) return;
+      var srcW = 'audio/words/' + slug + '.mp3';
+      var el = audioOf();
+      /* 같은 단어를 다시 누르면 처음부터 — 재생 중에 또 눌러도 "다시" 들린다 */
+      if (el && el.getAttribute('src') === srcW) { try { el.currentTime = 0; } catch (e) {} }
+      if (playAudio(srcW, 1, function () { saySynth(say, 1); })) return;
     }
     saySynth(say, 1);
   }
