@@ -5288,13 +5288,14 @@ window.FAMILY_BOARD_CONFIG = {
   /* 시험 잠금 — 시험 탭에 들어간 학습자는 ‘나가기’를 누를 때까지
      오늘의 회화·주 이동·번호 점프를 쓰지 못한다. 기기를 다시 열어도 그대로다. */
   var LOCK_PREFIX = 'fen_exam_lock_';
+  var memLocks = {};      /* localStorage 를 못 쓰는 기기에서도 이번 세션은 잠근다 */
   function examLockOf(learner) {
-    var w = lsGet(LOCK_PREFIX + learner) || '';
+    var w = lsGet(LOCK_PREFIX + learner) || memLocks[learner] || '';
     return w && CORE.parseISO(w) ? w : '';
   }
   function setExamLock(learner, week) {
-    if (week) lsSet(LOCK_PREFIX + learner, week);
-    else lsDel(LOCK_PREFIX + learner);
+    if (week) { memLocks[learner] = week; lsSet(LOCK_PREFIX + learner, week); }
+    else { delete memLocks[learner]; lsDel(LOCK_PREFIX + learner); }
   }
   function isExamLocked() {
     return state.mode === 'exam' && !!examLockOf(state.learner);
