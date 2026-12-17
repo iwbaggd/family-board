@@ -1930,6 +1930,56 @@
 }
 .en-saymsg[hidden]{display:none}
 
+/* ---------- 토요일 시험 잠금 ----------
+   시험 탭에 있는 동안 다른 날 회화 탭·주 이동·번호 점프를 막는다. */
+.en-sub.is-locked{
+  opacity:.42;
+  cursor:not-allowed;
+  color:var(--sh-ink-2,#7d6c59);
+}
+.en-sub.is-locked[aria-selected="true"]{opacity:1}
+.en-nav:disabled,
+.en-xdot:disabled{
+  opacity:.35;
+  cursor:not-allowed;
+  transform:none;
+  box-shadow:none;
+}
+.en-nav:disabled:active{transform:none}
+.en-lockbar{
+  display:flex;
+  align-items:center;
+  gap:8px 10px;
+  flex-wrap:wrap;
+  margin:0 0 10px;
+  padding:10px 12px;
+  border-radius:14px;
+  background:var(--en-mid-bg);
+  border:1px solid rgba(44,107,155,.28);
+  color:var(--sh-ink,#352d24);
+  font-size:12.5px;
+  line-height:1.5;
+}
+.en-lockbar > span{flex:1 1 170px; min-width:0}
+.en-exit-btn{
+  flex:0 0 auto;
+  min-height:34px;
+  padding:6px 13px;
+  border:1px solid var(--sh-line,rgba(120,92,60,.2));
+  border-radius:999px;
+  background:var(--sh-card,#fffdf7);
+  color:var(--sh-accent,#b45c37);
+  font-family:var(--font-title,"Jua",sans-serif);
+  font-size:13px;
+  line-height:1.2;
+  cursor:pointer;
+}
+.en-exit-btn:active{transform:scale(.96)}
+.en-exit-btn:focus-visible{outline:2px solid var(--sh-accent,#b45c37); outline-offset:2px}
+@media (prefers-color-scheme: dark){
+  .en-lockbar{border-color:rgba(166,206,233,.3)}
+}
+
 /* ---------- 넓은 화면 ---------- */
 @media (min-width:720px){
   .en-wrap{padding:4px 24px 40px}
@@ -1964,6 +2014,8 @@
   .en-mic-btn{font-size:13px; padding:10px 8px}
   .en-rec-btn{font-size:11px; padding:7px 7px}
   .en-rec-audio{height:32px}
+  .en-lockbar{font-size:11.5px; padding:9px 10px; gap:6px 8px}
+  .en-exit-btn{font-size:12.5px; padding:6px 11px; min-height:32px}
 }
 
 </style>
@@ -4783,7 +4835,9 @@ window.FAMILY_BOARD_CONFIG = {
           speaks: clamp(Math.round(num(d.speaks)), 0, NEED),
           passed: d.passed === true,
           points: Math.max(0, num(d.points)),
-          level: levelOf(d.level)
+          level: levelOf(d.level),
+          /* 그 날 통과한 날짜(자정 전 통과면 그 날 자신). 예전 기록에는 없어서 빈 값 */
+          on: typeof d.on === 'string' && parseISO(d.on) ? d.on : ''
         };
       }
     }
@@ -4808,14 +4862,22 @@ window.FAMILY_BOARD_CONFIG = {
   }
 
   function dayOf(p, date) {
-    if (!p.days[date]) p.days[date] = { speaks: 0, passed: false, points: 0, level: '중급' };
+    if (!p.days[date]) p.days[date] = { speaks: 0, passed: false, points: 0, level: '중급', on: '' };
     return p.days[date];
+  }
+
+  /* 그 날을 자기 날짜에 통과했나 — 뒤늦게(자정이 지난 뒤) 채운 날은 콤보로 이어지지 않는다.
+     예전 기록(on 없음)은 그 날 통과한 것으로 본다. */
+  function onTimeDay(p, date) {
+    var d = p.days[date];
+    if (!d || !d.passed) return false;
+    return !d.on || d.on === date;
   }
 
   /* 95% 이상 말하기 1회 → 성공 횟수 +1, 5회면 통과 + 점수(한 번만).
      통과한 날의 점수는 그 주 일~토 연속 일수 콤보(2~7배)로 정해지고,
      주간 기록 전체를 다시 계산해 앞뒤 날짜의 점수도 함께 맞춘다. */
-  function recordSpeak(p, date, level, acc) {
+  function recordSpeak(p, date, level, acc, today) {
     var lv = levelOf(level);
     var d = p.days[date] ? p.days[date] : null;
     var before = d ? { speaks: d.speaks, passed: d.passed } : { speaks: 0, passed: false };
@@ -4823,12 +4885,13 @@ window.FAMILY_BOARD_CONFIG = {
     if (!(num(acc) >= PASS)) {
       info = comboInfo(p, date, lv);
       return { ok: false, acc: num(acc), speaks: before.speaks, passed: before.passed, gained: 0,
-               done: before.speaks >= NEED, combo: info.combo, streak: info.streak, points: info.points };
+               done: before.speaks >= NEED, combo: info.combo, streak: info.streak, points: info.points,
+               late: !!info.late };
     }
     if (before.passed) {
       info = comboInfo(p, date, lv);
       return { ok: true, already: true, acc: num(acc), speaks: before.speaks, passed: true, gained: 0, done: true,
-               combo: info.combo, streak: info.streak, points: info.points };
+               combo: info.combo, streak: info.streak, points: info.points, late: !!info.late };
     }
     d = dayOf(p, date);
     d.level = lv;
@@ -4836,13 +4899,14 @@ window.FAMILY_BOARD_CONFIG = {
     var gained = 0;
     if (d.speaks >= NEED) {
       d.passed = true;
+      d.on = today && parseISO(today) ? today : date;   /* 통과한 날 — 오늘과 다르면 뒤늦은 통과 */
       recomputeWeek(p, weekStartOf(date));
       gained = d.points;
     }
     info = comboInfo(p, date, lv);
     p.updated = Date.now();
     return { ok: true, already: false, acc: num(acc), speaks: d.speaks, passed: d.passed, gained: gained,
-             done: d.passed, combo: info.combo, streak: info.streak, points: info.points };
+             done: d.passed, combo: info.combo, streak: info.streak, points: info.points, late: !!info.late };
   }
 
   function examWeekOf(p, weekStart) {
@@ -4899,13 +4963,19 @@ window.FAMILY_BOARD_CONFIG = {
     for (var i = 0; i < ds.length; i++) {
       var d = p.days[ds[i]];
       if (d && d.passed) {
-        streak += 1;
-        var combo = comboOfStreak(streak);
         var base = POINTS[levelOf(d.level)];
-        rows.push({ date: ds[i], passed: true, streak: streak, combo: combo, base: base, points: base * combo });
+        if (onTimeDay(p, ds[i])) {
+          streak += 1;
+          var combo = comboOfStreak(streak);
+          rows.push({ date: ds[i], passed: true, onTime: true, streak: streak, combo: combo, base: base, points: base * combo });
+        } else {
+          /* 뒤늦게 채운 날 — 점수는 기본점수만, 이어진 연속도 여기서 끊긴다 */
+          streak = 0;
+          rows.push({ date: ds[i], passed: true, onTime: false, streak: 1, combo: 1, base: base, points: base });
+        }
       } else {
         streak = 0;
-        rows.push({ date: ds[i], passed: false, streak: 0, combo: 0, base: 0, points: 0 });
+        rows.push({ date: ds[i], passed: false, onTime: false, streak: 0, combo: 0, base: 0, points: 0 });
       }
     }
     return rows;
@@ -4932,21 +5002,21 @@ window.FAMILY_BOARD_CONFIG = {
   function comboInfo(p, date, level) {
     var day = p.days[date] || null;
     var passed = !!(day && day.passed);
+    var late = !!(passed && !onTimeDay(p, date));      /* 뒤늦게 통과 — 콤보 없음 */
     var ws = weekStartOf(date);
     var run = 0, d = passed ? date : addDays(date, -1);
     while (run < COMBO_MAX) {
       if (weekStartOf(d) !== ws) break;          /* 일요일 앞은 지난 주 — 매주 초기화 */
-      var x = p.days[d];
-      if (!x || !x.passed) break;
+      if (!onTimeDay(p, d)) break;               /* 빠진 날·뒤늦게 채운 날에서 연속이 끊긴다 */
       run += 1;
       d = addDays(d, -1);
     }
-    var streak = passed ? run : Math.min(COMBO_MAX, run + 1);
+    var streak = passed ? (late ? 1 : run) : Math.min(COMBO_MAX, run + 1);
     var combo = comboOfStreak(streak);
     var lv = levelOf(level || (day && day.level) || '중급');
     var base = POINTS[lv];
-    return { date: date, passed: passed, level: lv, streak: streak, combo: combo,
-             base: base, points: base * combo };
+    return { date: date, passed: passed, late: late, level: lv, streak: streak, combo: combo,
+             base: base, points: passed && late ? base : base * combo };
   }
 
   /* 이번 주에 지금까지 이어진 연속 일수 (오늘 아직 통과 전이면 어제까지) */
@@ -4961,8 +5031,13 @@ window.FAMILY_BOARD_CONFIG = {
     for (var i = 0; i < ds.length; i++) {
       var d = p.days[ds[i]];
       if (d && d.passed) {
-        streak += 1;
-        total += POINTS[levelOf(d.level)] * comboOfStreak(streak);
+        if (onTimeDay(p, ds[i])) {
+          streak += 1;
+          total += POINTS[levelOf(d.level)] * comboOfStreak(streak);
+        } else {
+          streak = 0;                         /* 뒤늦은 통과 — 기본점수만, 연속은 끊김 */
+          total += POINTS[levelOf(d.level)];
+        }
       } else {
         streak = 0;
       }
@@ -5138,6 +5213,7 @@ window.FAMILY_BOARD_CONFIG = {
     weekCombos: weekCombos,
     recomputeWeek: recomputeWeek,
     comboInfo: comboInfo,
+    onTimeDay: onTimeDay,
     currentStreak: currentStreak,
     weekScore: weekScore,
     scoreOf: scoreOf,
@@ -5203,6 +5279,25 @@ window.FAMILY_BOARD_CONFIG = {
 
   function lsSet(k, v) {
     try { if (window.localStorage) window.localStorage.setItem(k, v); } catch (e) {}
+  }
+
+  function lsDel(k) {
+    try { if (window.localStorage) window.localStorage.removeItem(k); } catch (e) {}
+  }
+
+  /* 시험 잠금 — 시험 탭에 들어간 학습자는 ‘나가기’를 누를 때까지
+     오늘의 회화·주 이동·번호 점프를 쓰지 못한다. 기기를 다시 열어도 그대로다. */
+  var LOCK_PREFIX = 'fen_exam_lock_';
+  function examLockOf(learner) {
+    var w = lsGet(LOCK_PREFIX + learner) || '';
+    return w && CORE.parseISO(w) ? w : '';
+  }
+  function setExamLock(learner, week) {
+    if (week) lsSet(LOCK_PREFIX + learner, week);
+    else lsDel(LOCK_PREFIX + learner);
+  }
+  function isExamLocked() {
+    return state.mode === 'exam' && !!examLockOf(state.learner);
   }
 
   function safeParse(raw) {
@@ -5894,16 +5989,22 @@ window.FAMILY_BOARD_CONFIG = {
                      + '고급 <b>30점</b><br>'
                      + '한 주(일~토) <b>2일 연속</b>부터 <b>2콤보</b> — 3일 연속 ×3 … 7일 연속 <b>×7</b>, '
                      + '매주 일요일 콤보 초기화<br>'
+                     + '그 날 안에(자정 전) 통과해야 콤보가 이어져요 — 지난 날을 뒤늦게 채우면 기본점수만<br>'
                      + '토요일 통합 시험 통과(일~토 7문장 영작+말하기) — <b>+' + WEEK_BONUS + '점</b>';
     }
   }
 
   function renderSub() {
     var btns = root.querySelectorAll('.en-sub');
+    var locked = isExamLocked();
     for (var i = 0; i < btns.length; i++) {
+      var isToday = btns[i].getAttribute('data-mode') === 'today';
       var on = btns[i].getAttribute('data-mode') === state.mode;
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
       btns[i].setAttribute('tabindex', on ? '0' : '-1');
+      var lockThis = locked && isToday;
+      btns[i].setAttribute('aria-disabled', lockThis ? 'true' : 'false');
+      if (lockThis) btns[i].classList.add('is-locked'); else btns[i].classList.remove('is-locked');
     }
     $('en-today').hidden = state.mode !== 'today';
     $('en-exam').hidden = state.mode !== 'exam';
@@ -6066,11 +6167,15 @@ window.FAMILY_BOARD_CONFIG = {
     var day = p.days[d] || { speaks: 0, passed: false, points: 0, level: list[0].level };
     var lv = list[0].level;
     var ci = CORE.comboInfo(p, d, lv);       /* 이 날 통과 시(또는 통과한) 콤보 */
+    /* 지난 날을 지금 통과하면 자정이 지나 뒤늦은 통과 — 콤보 없이 기본점수만 */
+    var latePreview = !day.passed && d < today;
+    if (latePreview) ci = { passed: false, late: true, combo: 1, streak: 1, base: CORE.POINTS[lv], points: CORE.POINTS[lv] };
     var dots = '';
     for (var j = 0; j < NEED; j++) dots += '<i class="' + (j < day.speaks ? 'on' : '') + '"></i>';
     var head;
     if (day.passed) {
-      head = '오늘 미션 통과! <b>+' + ci.points + '점</b> 받았어요 🎉';
+      head = (ci.late ? '지난 날 미션 통과! ' : '오늘 미션 통과! ') +
+             '<b>+' + ci.points + '점</b> 받았어요 🎉';
     } else {
       head = '95% 이상으로 <b>' + NEED + '번</b> 말하면 통과 — <b>' + ci.points + '점</b>';
     }
@@ -6080,7 +6185,8 @@ window.FAMILY_BOARD_CONFIG = {
       : '콤보 없음 · ' + (day.passed ? '+' : '') + ci.points + '점';
     var badgeSub = ci.combo >= 2
       ? (ci.passed ? '연속 ' + ci.streak + '일째' : '이 날 통과하면')
-      : (day.passed ? '연속 1일째' : '내일도 통과하면 2콤보');
+      : (ci.late ? (ci.passed ? '지난 날 뒤늦은 통과 — 콤보 없음' : '지난 날은 콤보 없이 기본점수만')
+                 : (day.passed ? '연속 1일째' : '내일도 통과하면 2콤보'));
     var comboHTML = '<p class="' + badgeCls + '" id="en-combo">' +
       '<span class="en-cbadge-main">' + badgeMain + '</span>' +
       '<span class="en-cbadge-sub">' + badgeSub + '</span></p>';
@@ -6101,6 +6207,9 @@ window.FAMILY_BOARD_CONFIG = {
 
   function renderExam() {
     var dates = CORE.weekDates(state.examWeek);
+    var locked = isExamLocked();
+    var navs = root.querySelectorAll('#en-exam .en-nav');
+    for (var ni = 0; ni < navs.length; ni++) navs[ni].disabled = locked;
     $('en-examWeek').textContent = CORE.weekLabel(state.examWeek);
     var p = progress[state.learner];
     var avail = [], i;
@@ -6116,15 +6225,20 @@ window.FAMILY_BOARD_CONFIG = {
       var cls = 'en-xdot';
       if (row.wrote && row.spoke) cls += ' is-done';
       else if (i === state.examIndex) cls += ' is-on';
-      dots += '<button type="button" class="' + cls + '" data-xidx="' + i + '" aria-label="' +
-              CORE.fmtDot(row.date) + '">' + (row.wrote && row.spoke ? '✓' : (i + 1)) + '</button>';
+      dots += '<button type="button" class="' + cls + '" data-xidx="' + i + '"' + (locked ? ' disabled' : '') +
+              ' aria-label="' + CORE.fmtDot(row.date) + '">' + (row.wrote && row.spoke ? '✓' : (i + 1)) + '</button>';
     }
     $('en-examDots').innerHTML = dots;
     $('en-examCount').textContent = st.done + '/' + st.total;
 
+    var lockbar = locked
+      ? '<div class="en-lockbar"><span>🔒 시험 중에는 다른 날 회화를 볼 수 없어요</span>' +
+        '<button type="button" class="en-exit-btn" data-act="examExit">나가기</button></div>'
+      : '';
+
     var body = $('en-examBody');
     if (!avail.length) {
-      body.innerHTML = '<div class="en-empty"><b>이 주에는 레슨이 없어요.</b><p>다른 주를 골라 보세요.</p></div>';
+      body.innerHTML = lockbar + '<div class="en-empty"><b>이 주에는 레슨이 없어요.</b><p>다른 주를 골라 보세요.</p></div>';
       return;
     }
     var date = avail[state.examIndex];
@@ -6142,7 +6256,7 @@ window.FAMILY_BOARD_CONFIG = {
         '</div>';
     }
 
-    var html = banner;
+    var html = lockbar + banner;
     if (!rowNow.wrote) {
       html += '<article class="en-card en-exam-card">' +
         '<div class="en-card-top">' +
@@ -6237,10 +6351,10 @@ window.FAMILY_BOARD_CONFIG = {
           return;
         }
         var acc = CORE.accuracy(text, s.en);
-        var res = CORE.recordSpeak(progress[state.learner], state.date, list[0].level, acc);
+        var res = CORE.recordSpeak(progress[state.learner], state.date, list[0].level, acc, todayStr());
         if (acc >= PASS) saveProgress(state.learner);
         var extra = '';
-        if (res.gained) extra = '<p class="en-gain">오늘 미션 통과! ' +
+        if (res.gained) extra = '<p class="en-gain">' + (res.late ? '지난 날 미션 통과! (콤보 없음) ' : '오늘 미션 통과! ') +
           (res.combo >= 2 ? '🔥 ' + res.combo + '콤보 · ' : '') + '+' + res.gained + '점 🎉</p>';
         else if (res.already) extra = '<p class="en-gain">오늘 미션은 이미 통과했어요 (5/5)</p>';
         else if (res.ok) extra = '<p class="en-gain">성공 ' + res.speaks + '/' + NEED + '</p>';
@@ -6372,8 +6486,18 @@ window.FAMILY_BOARD_CONFIG = {
 
     var person = findUp(t, 'data-learn');
     if (person) {
-      state.learner = person.getAttribute('data-learn');
+      var lid = person.getAttribute('data-learn');
+      /* 시험 중에 다른 사람으로 바꾸는 것도 막는다 — 그 사람의 오늘 회화가 보이므로 */
+      if (lid !== state.learner && isExamLocked()) return;
+      state.learner = byId(lid).id;
       lsSet(LEARNER_KEY, state.learner);
+      var lw = examLockOf(state.learner);
+      if (lw) {
+        state.mode = 'exam';
+        state.examWeek = lw;
+      } else {
+        state.mode = 'today';
+      }
       state.examIndex = firstIncomplete(examDates(), state.examWeek);
       state.examMsg = '';
       state.examRes = null;
@@ -6395,12 +6519,17 @@ window.FAMILY_BOARD_CONFIG = {
 
     var sub = findUp(t, 'data-mode');
     if (sub) {
-      state.mode = sub.getAttribute('data-mode');
+      var want = sub.getAttribute('data-mode');
+      if (want === state.mode) return;                    /* 이미 그 탭 — 주를 다시 잡지 않는다 */
+      if (want === 'today' && isExamLocked()) return;      /* 시험 중에는 오늘의 회화로 못 간다 */
+      if (want === 'exam' && isExamLocked()) return;       /* 잠긴 시험 주를 다른 주로 덮어쓰지 않는다 */
+      state.mode = want;
       if (state.mode === 'exam') {
         state.examWeek = CORE.weekStartOf(state.date);
         state.examIndex = firstIncomplete(examDates(), state.examWeek);
         state.examMsg = '';
         state.examRes = null;
+        setExamLock(state.learner, state.examWeek);
       }
       renderSub();
       if (state.mode === 'exam') renderExam();
@@ -6409,6 +6538,7 @@ window.FAMILY_BOARD_CONFIG = {
 
     var xd = findUp(t, 'data-xidx');
     if (xd) {
+      if (isExamLocked()) return;                          /* 시험 중에는 번호로 건너뛰지 않는다 */
       state.examIndex = parseInt(xd.getAttribute('data-xidx'), 10) || 0;
       state.examMsg = '';
       state.examRes = null;
@@ -6460,7 +6590,24 @@ window.FAMILY_BOARD_CONFIG = {
       return;
     }
 
+    if (a === 'examExit') {                              /* 시험 나가기 — 잠금이 풀린다 */
+      var lockWeek = examLockOf(state.learner);
+      setExamLock(state.learner, '');
+      state.mode = 'today';
+      state.examMsg = '';
+      state.examRes = null;
+      state.listening = null;
+      /* 시험 보던 주의 날짜를 보고 있었다면 그 날로 돌아가고, 아니면 오늘로 */
+      if (!state.date || CORE.weekStartOf(state.date) !== lockWeek) state.date = todayStr();
+      state.week = CORE.weekStartOf(state.date);
+      resetResults();
+      renderSub();
+      renderToday();
+      return;
+    }
+
     if (a === 'examPrevWeek' || a === 'examNextWeek') {
+      if (isExamLocked()) return;                        /* 시험 중에는 주를 옮기지 않는다 */
       state.examWeek = CORE.addDays(state.examWeek, a === 'examPrevWeek' ? -7 : 7);
       state.examIndex = firstIncomplete(examDates(), state.examWeek);
       state.examMsg = '';
@@ -6548,6 +6695,8 @@ window.FAMILY_BOARD_CONFIG = {
     state.date = todayStr();
     state.week = CORE.weekStartOf(state.date);
     state.examWeek = state.week;
+    var bootLock = examLockOf(state.learner);       /* 시험 중에 앱을 닫았다면 그대로 잠김 */
+    if (bootLock) { state.mode = 'exam'; state.examWeek = bootLock; }
     state.micCtx = micCtxKey();
     state.recCtx = micCtxKey();
     loadProgress();
