@@ -1520,6 +1520,46 @@
   overflow-wrap:break-word;
   word-break:normal;
 }
+/* 지문의 단어 = 하나씩 누를 수 있는 버튼. 줄바꿈은 단어 사이 공백에서만 일어나고
+   단어 안에서는 쪼개지지 않는다(inline-block + nowrap). 여백은 최소로 두어
+   글자 사이가 벌어지지 않게 한다. */
+.en-w{
+  display:inline-block;
+  vertical-align:baseline;
+  margin:0;
+  padding:0 1px;
+  font:inherit;
+  line-height:inherit;
+  letter-spacing:inherit;
+  color:inherit;
+  background:none;
+  border:0;
+  border-radius:6px;
+  cursor:pointer;
+  white-space:nowrap;
+  -webkit-tap-highlight-color:transparent;
+  text-decoration:underline dotted rgba(120,92,60,.42);
+  text-decoration-thickness:1px;
+  text-underline-offset:3px;
+  transition:background-color .15s, color .15s;
+}
+.en-w:hover{background:var(--sh-track,rgba(120,92,60,.09)); text-decoration-color:transparent}
+.en-w:active,.en-w.is-say{
+  background:var(--en-basic-bg);
+  color:var(--en-basic);
+  text-decoration-color:transparent;
+}
+.en-w:focus-visible{outline:2px solid var(--sh-accent,#b45c37); outline-offset:2px}
+.en-wordhint{
+  margin:0 0 8px;
+  font-size:12px;
+  line-height:1.5;
+  color:var(--sh-ink-2,#7d6c59);
+}
+.en-wordhint small{font-size:inherit}
+@media (prefers-color-scheme: dark){
+  .en-w{text-decoration-color:rgba(240,217,168,.42)}
+}
 .en-ko{
   margin:0 0 10px;
   font-size:14px;
@@ -6106,6 +6146,87 @@ window.FAMILY_BOARD_CONFIG = {
            res.html + '</div>';
   }
 
+  /* ---------- 지문 단어 발음 (단어만 듣기) ----------
+     지문(영어 문장)의 단어를 <button class="en-w"> 로 감싸, 톡 누르면 그 단어만 들려준다.
+     목소리는 문장 미리듣기 MP3 와 같은 edge-tts Jenny — audio/words/<slug>.mp3 (미리 만들어 둔 파일).
+     매니페스트(audio/words/index.json)로 존재를 먼저 확인하고, 없거나 재생이 안 될 때만
+     기기 음성(speechSynthesis)으로 넘어간다(그때는 목소리가 다를 수 있다).
+     말하기 채점 결과의 단어별 ✓/✗(.en-hm)는 눌러도 소리 나지 않게 그대로 둔다. */
+
+  /* slug — make_word_audio.py 의 slug_of() 와 반드시 같은 규칙 */
+  function wordSlug(tok) {
+    return String(tok === null || tok === undefined ? '' : tok).toLowerCase()
+      .replace(/[\u2019']/g, '')
+      .replace(/[^a-z0-9]/g, '');
+  }
+
+  /* 실제로 읽힐 단어 — 앞뒤 구두점만 떼고 속은 그대로 (don't · o'clock) */
+  function wordSay(tok) {
+    return String(tok === null || tok === undefined ? '' : tok)
+      .replace(/^[^A-Za-z0-9]+/, '').replace(/[^A-Za-z0-9]+$/, '');
+  }
+
+  var WORD_INDEX = null;              /* {slug: {f, ms}} 또는 아직 못 읽었으면 null */
+  var wordIndexAsked = false;
+
+  /* 매니페스트는 탭을 여는 김에 미리 받아 둔다 — 단어를 누른 그 순간에는
+     기다리지 않고(모바일 자동재생: 클릭 처리 안에서 곧바로 play()) 바로 판단한다. */
+  function loadWordIndex() {
+    if (wordIndexAsked || typeof window.fetch !== 'function') return;
+    wordIndexAsked = true;
+    try {
+      window.fetch('audio/words/index.json', { cache: 'no-cache' }).then(function (res) {
+        return (res && res.ok) ? res.json() : null;
+      }).then(function (data) {
+        WORD_INDEX = (data && typeof data === 'object') ? data : null;
+      }, function () { WORD_INDEX = null; });
+    } catch (e) { WORD_INDEX = null; }
+  }
+
+  /* 지문 → 단어 버튼. 문장의 공백은 글자 그대로 남겨 textContent 가 원문과 같다
+     (말하기 채점·복사했을 때 문장이 그대로여야 한다). 글자가 없는 토큰(— ! ,)은 그냥 글자. */
+  function wordLineHTML(sentence) {
+    var parts = String(sentence === null || sentence === undefined ? '' : sentence).split(/(\s+)/);
+    var out = '';
+    for (var i = 0; i < parts.length; i++) {
+      var tok = parts[i];
+      if (!tok) continue;
+      if (/^\s+$/.test(tok)) { out += tok; continue; }
+      var say = wordSay(tok);
+      if (!say || !wordSlug(tok)) { out += esc(tok); continue; }
+      out += '<button type="button" class="en-w" data-act="word" data-w="' + esc(tok) + '"' +
+             ' aria-label="' + esc(say) + ' 발음 듣기">' + esc(tok) + '</button>';
+    }
+    return out;
+  }
+
+  var WORD_HINT = '<p class="en-wordhint"><small>단어를 누르면 그 단어만 들려요</small></p>';
+
+  /* 단어 하나만 재생 — 다른 소리를 먼저 끊고, 파일이 있으면 그 파일로, 없으면 기기 음성으로.
+     속도는 1.0 고정: 화면의 보통/천천히는 그 문장을 위한 한 번짜리 버튼이라 '지금 속도' 상태가
+     없고, 단어는 원래 발음을 그대로 듣는 것이 목적이라 자연 속도가 맞다. */
+  function sayWord(tok, btn) {
+    var say = wordSay(tok);
+    if (!say) return;
+    var slug = wordSlug(tok);
+    stopAudio();
+    var s = synth();
+    if (s) { try { s.cancel(); } catch (e) {} }        /* 말하던 문장은 바로 끊는다 */
+    var known = !!(WORD_INDEX && Object.prototype.hasOwnProperty.call(WORD_INDEX, slug));
+    if (btn) {
+      var ms = known ? num(WORD_INDEX[slug].ms) : 0;
+      var hl = ms >= 300 ? Math.min(1200, ms) : 600;   /* 소리 나는 동안 어느 단어인지 보이게 */
+      btn.classList.add('is-say');
+      setTimeout(function () { btn.classList.remove('is-say'); }, hl);
+    }
+    /* 매니페스트에 있으면 그 파일. 매니페스트를 아직 못 읽었으면(첫 탭이 로딩과 겹침)
+       파일 이름 규칙으로 먼저 시도하고, 404 면 기기 음성으로 넘어간다. */
+    if (known || !WORD_INDEX) {
+      if (playAudio('audio/words/' + slug + '.mp3', 1, function () { saySynth(say, 1); })) return;
+    }
+    saySynth(say, 1);
+  }
+
   function cardHTML(s, i) {
     var listening = isListening('today', i);
     return '<article class="en-card" data-level="' + esc(s.level) + '">' +
@@ -6113,7 +6234,8 @@ window.FAMILY_BOARD_CONFIG = {
         '<span class="en-lv ' + lvClass(s.level) + '">' + esc(s.level) + '</span>' +
         (s.source === 'remote' ? '<span class="en-src">가족이 더한 레슨</span>' : '') +
       '</div>' +
-      '<p class="en-line" lang="en">' + esc(s.en) + '</p>' +
+      '<p class="en-line" lang="en">' + wordLineHTML(s.en) + '</p>' +
+      WORD_HINT +
       (s.ko ? '<p class="en-ko">' + esc(s.ko) + '</p>' : '') +
       (s.usage
         ? '<div class="en-use"><b class="en-use-h">💡 어떤 상황에서 쓰나요?</b>' +
@@ -6552,6 +6674,11 @@ window.FAMILY_BOARD_CONFIG = {
     if (!act) return;
     var a = act.getAttribute('data-act');
 
+    if (a === 'word') {                        /* 지문의 단어 — 그 단어만 재생 */
+      sayWord(act.getAttribute('data-w'), act);
+      return;
+    }
+
     if (a === 'say') {
       var src = act.getAttribute('data-src');
       var rate = parseFloat(act.getAttribute('data-rate')) || 1;
@@ -6690,6 +6817,7 @@ window.FAMILY_BOARD_CONFIG = {
   function boot() {
     makeStores();
     watchVoices();          /* 목소리 목록·paused 상태를 미리 준비해 둔다 */
+    loadWordIndex();        /* 단어 발음 매니페스트도 미리 (탭할 때 기다리지 않게) */
     var saved = lsGet(LEARNER_KEY);
     state.learner = byId(saved || 'dad').id;
     state.mode = 'today';
@@ -6743,6 +6871,9 @@ window.FAMILY_BOARD_CONFIG = {
     lessonList: dayLessons,
     accuracy: CORE.accuracy,
     speak: speak,
+    sayWord: sayWord,
+    wordLine: wordLineHTML,
+    wordSlug: wordSlug,
     recs: function () { return currentRecs(); },
     isRecording: function (key) { return isRecording(key); },
     canRecord: canRecord,

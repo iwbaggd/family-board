@@ -11,6 +11,8 @@ icons/icon-192.png  홈 화면 아이콘
 icons/icon-512.png  홈 화면 아이콘 (maskable 겸용)
 icons/icon-180.png  아이폰 홈 화면 아이콘
 audio/2026-12-12.mp3 영어 미리듣기 음성 (내장 21개 레슨, 하루 한 파일 · 모두 합쳐 약 430KB)
+audio/words/*.mp3    지문 단어 발음 (단어 하나짜리, 문장 MP3 와 같은 목소리)
+audio/words/index.json  어떤 단어 파일이 있는지 알려 주는 목록(매니페스트)
 ```
 
 ## 쓰는 법
@@ -35,6 +37,14 @@ audio/2026-12-12.mp3 영어 미리듣기 음성 (내장 21개 레슨, 하루 한
   0.75x 는 같은 파일을 0.75 배속(`playbackRate`)으로 들려주고, 버튼을 누른 그 순간 재생을 시작합니다
   (모바일 브라우저의 자동재생 규칙). 가족이 Firebase 로 더한 레슨처럼 MP3 가 없는 문장만 예전처럼
   `speechSynthesis` 로 읽어 주고, 그마저 안 되는 기기에는 카드 위에 안내 한 줄을 띄웁니다.
+- **지문의 단어만 듣기** — 영어 문장의 단어를 톡 누르면 그 단어만 들려줍니다. 문장 MP3 와 **같은 목소리**로
+  미리 만들어 둔 단어 파일(`audio/words/<slug>.mp3`, edge-tts Jenny)을 재생하므로, 말하기 채점이 계속
+  엉뚱하게 알아듣는 단어(예: `checking`→`talking`)의 실제 발음을 확인할 때 씁니다. 누른 단어는 0.5초 남짓
+  민트색으로 표시되고, 재생 중이던 문장 소리는 먼저 멈춥니다. 파일 이름은 소문자에서 아포스트로피·구두점을
+  벗긴 slug(`don't`→`dont`, `I'm`→`im`)이고, `audio/words/index.json` 에 있는 단어만 파일로 재생하며
+  없는 단어(가족이 나중에 더한 문장)는 기기 영어 음성으로 대신 읽습니다(목소리는 다를 수 있음).
+  문장 속 단어는 `<button>` 이라 키보드 Tab·Enter 로도 들을 수 있고, 320px 폭에서도 단어가 쪼개지지 않고
+  문장부호는 단어 안에 그대로 남습니다. 말하기 채점 결과의 단어별 ✓/✗ 는 눌러도 소리가 나지 않습니다.
 - **내 발음 녹음 (🎙️)** — 🎤 말하기 연습 **옆의 작은 보조 버튼**입니다. 한 번 누르면 녹음이 시작되고
   버튼이 `⏹ 녹음 끝내기` 로 바뀌며, 다시 누르면 카드 아래에 **▶️ 내 발음 듣기** + 인라인 플레이어가 남습니다.
   채점(🎤 음성인식)과 녹음(🎙️ 마이크)은 **한 번에 하나만** 돕니다 — 안드로이드에서 둘이 마이크를 동시에 잡으면
@@ -159,6 +169,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 아래처럼 넣으면 동�
 ```bash
 python3 projects/family-pwa-build/make_icons.py   # 아이콘
 python3 projects/family-pwa-build/make_audio.py   # 미리듣기 MP3 (없는 날짜만, --force 로 전부)
+python3 projects/family-pwa-build/make_word_audio.py  # 지문 단어 발음 (없는 단어만, --force 로 전부)
 python3 projects/family-pwa-build/build.py        # index.html (세 원본 앱을 합쳐 스코프)
 python3 projects/family-pwa-build/checks/data_check.py   # 문법 + 데이터 계층 (영어 채점·점수 포함)
 LD_LIBRARY_PATH=/workspace/tmp/libs/usr/lib/x86_64-linux-gnu \
