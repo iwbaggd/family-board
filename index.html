@@ -1510,6 +1510,16 @@
   font-size:11.5px;
   color:var(--sh-ink-2,#7d6c59);
 }
+.en-sent{
+  font-family:var(--font-hand,cursive);
+  font-size:11.5px;
+  padding:1px 7px;
+  border-radius:999px;
+  background:rgba(120,92,60,.1);
+  color:var(--sh-ink-2,#7d6c59);
+  white-space:nowrap;
+}
+.en-sent.is-done{background:var(--en-basic-bg); color:var(--en-basic); font-weight:700}
 .en-line{
   margin:9px 0 4px;
   font-family:var(--font-title,"Jua","Pretendard",sans-serif);
@@ -1840,6 +1850,40 @@
 }
 .en-dots i.on{background:var(--sh-accent,#b45c37)}
 .en-mission-note{margin:8px 0 0; font-size:11.5px; line-height:1.5; color:var(--sh-ink-2,#7d6c59)}
+/* 여러 문장짜리 날(초급 세 문장) — 문장마다 점 need 개와 x/need */
+.en-locktag{
+  font-family:var(--font-hand,cursive);
+  font-size:10.5px;
+  line-height:1.5;
+  padding:1px 6px;
+  border-radius:999px;
+  background:var(--en-basic-bg);
+  color:var(--en-basic);
+  white-space:nowrap;
+}
+.en-mrows{display:flex; flex-direction:column; gap:7px; margin-top:2px}
+.en-mrow{display:flex; align-items:center; gap:8px}
+.en-mrow .en-dots{flex:1 1 auto; min-width:0}
+.en-mlab{
+  flex:0 0 auto;
+  min-width:44px;
+  font-family:var(--font-title,"Jua",sans-serif);
+  font-size:12px;
+  color:var(--sh-ink-2,#7d6c59);
+  white-space:nowrap;
+}
+.en-mrow.is-done .en-mlab{color:var(--en-basic)}
+.en-sentcount{
+  flex:0 0 auto;
+  min-width:42px;
+  text-align:right;
+  font-family:var(--font-title,"Jua",sans-serif);
+  font-size:12.5px;
+  color:var(--sh-ink-2,#7d6c59);
+  white-space:nowrap;
+}
+.en-sentcount b{font-size:15px; color:var(--sh-accent,#b45c37)}
+.en-mrow.is-done .en-sentcount b{color:var(--en-basic)}
 
 /* ---------- 빈 상태 ---------- */
 .en-empty{
@@ -1898,6 +1942,12 @@
   margin-left:auto;
   font-family:var(--font-hand,cursive);
   font-size:12.5px;
+  color:var(--sh-ink-2,#7d6c59);
+  white-space:nowrap;
+}
+.en-xdate{
+  font-family:var(--font-hand,cursive);
+  font-size:11.5px;
   color:var(--sh-ink-2,#7d6c59);
   white-space:nowrap;
 }
@@ -4412,7 +4462,7 @@ window.FAMILY_BOARD_CONFIG = {
    우리 가족 보드 — 🗣️ 영어 회화
    ---------------------------------------------------------
    · 하루 한 문장(초급·중급·고급)을 듣고 따라 말하며 익힌다.
-   · 점수: 하루 미션(95% 이상 5회) × 주간 연속 콤보(2~7배) + 토요일 통합 시험(+100)
+   · 점수: 하루 미션(95% 이상 — 2026-12-20부터 초급은 세 문장×10회, 그 전·중급·고급은 5회) × 주간 연속 콤보(2~7배) + 토요일 통합 시험(+100)
      — 한 주는 일~토, 연속이 끊기면 다시 1배, 매주 일요일에 콤보 초기화
    · 진행도/점수: Firebase /rooms/<room>/english/progress/<learner>
                    (localStorage 폴백: fen_progress_<learner>)
@@ -4437,7 +4487,17 @@ window.FAMILY_BOARD_CONFIG = {
   var WEEK_BONUS = 100;
   var COMBO_MAX = 7;      /* 한 주(일~토) 연속 통과 콤보 상한 — 7일 연속이면 7배 */
   var PASS = 95;          /* 말하기 통과선(%) */
-  var NEED = 5;           /* 하루 성공 횟수 */
+  /* ===== 레벨 잠금 · 적용 시작일 (아래 두 줄만 바꾸면 잠금 해제/레벨 변경) =====
+     LEVEL_LOCK : '초급' 이면 LOCK_START 부터 모든 날이 초급 고정 — 초급 날은 세 문장, 문장마다 10회.
+                  '' 이면 잠금 해제 — 레슨에 적힌 레벨을 그대로 쓴다(초급 10회·중급 5회·고급 5회).
+                  '중급'/'고급' 으로 바꾸면 그 레벨로 고정(문장 하나 · 5회).
+     LOCK_START : 이 날짜(YYYY-MM-DD)부터 새 규칙. 이 전 날짜는 예전 규칙(문장 1개 · 5회) 그대로.
+     주간 생성 스케줄(scheduled-actions/🗣️-가족-영어-회화-주간-생성/action.md)도 이 두 값을 읽는다. */
+  var LEVEL_LOCK = '초급';
+  var LOCK_START = '2026-12-20';
+  var NEED_OLD = 5;       /* 예전 규칙(2026-12-20 이전) 하루 성공 횟수 · 중급·고급 문장 하나의 기준 */
+  var NEED_BY_LEVEL = { '초급': 10, '중급': 5, '고급': 5 };   /* 레벨별 ‘문장 하나’의 성공 횟수 */
+  var NEED = NEED_OLD;    /* 예전 이름 — 바깥 호환용 */
   var DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 
   /* ---------- 1. 내장 커리큘럼 (2026-12-06 일 ~ 12-26 토) ---------- */
@@ -4582,15 +4642,38 @@ window.FAMILY_BOARD_CONFIG = {
       stress: 'I **LEFT** my um**BREL**la on the **BUS** a**GAIN**.',
       liaison: 'left‿my → ‘레프트마이’ · on‿the → ‘온더’'
     },
+    /* 2026-12-20 ~ 초급 고정 기간 — 초급 날은 하루 세 문장. 첫 문장은 en/ko/... 에, 나머지 두 문장은 more 에 둔다.
+       (lessonList 가 [첫 문장, ...more] 로 펼친다. 문장마다 95% 이상 10회, 세 문장을 모두 채우면 그날 통과 · 초급 15점) */
     '2026-12-20': {
-      en: "Had I known it would take this long, I wouldn't have started.",
-      ko: '이렇게 오래 걸릴 줄 알았더라면 시작하지도 않았을 거예요.',
-      usage: '시작한 일이 예상보다 오래 걸릴 때 후회를 반쯤 농담으로 털어놓는 말이에요. “Had I known ~”은 “If I had known ~”에서 If 를 빼고 주어와 동사를 바꾼 격식체라, 일상 회화보다는 문어·연설·드라마 대사에서 많이 들려요. 친구끼리는 “If I’d known ~”가 더 흔해요.',
-      level: '고급',
-      grammar: 'If 를 생략한 가정법 — Had I p.p. = If I had p.p. (도치).',
-      words: [['take long', '오래 걸리다'], ["wouldn't have started", '시작하지 않았을 텐데']],
-      stress: '**HAD** I **KNOWN** it would **TAKE** this **LONG**, I **WOULDN’T** have **STAR**ted.',
-      liaison: 'Had‿I → ‘해다이’ · wouldn’t have → ‘우든해브’'
+      en: 'Can you pass me the salt, please?',
+      ko: '소금 좀 건네줄 수 있어요?',
+      usage: '식탁에서 손이 닿지 않는 것을 옆 사람에게 부탁할 때 쓰는 가장 흔한 말이에요. “Can you ~?”는 가까운 사이나 가족끼리 편하게 쓰는 부탁이고, 끝에 please 를 붙이면 부드러워요. salt 대신 pepper·water·napkin 무엇이든 넣어 쓸 수 있어요.',
+      level: '초급',
+      grammar: 'Can you + 동사원형? — 부탁. pass + 사람 + 물건 = ~에게 ~을 건네다.',
+      words: [['pass', '건네다'], ['salt', '소금']],
+      stress: 'Can you **PASS** me the **SALT**, **PLEASE**?',
+      liaison: 'pass‿me → ‘패스미’ · me‿the → ‘미더’',
+      more: [
+        {
+          en: "I'm really tired, so I'm going to bed early tonight.",
+          ko: '오늘은 너무 피곤해서 일찍 잘 거예요.',
+          usage: '저녁 인사나 가족에게 일찍 잠자리에 든다고 말할 때 쓰는 패턴이에요. “be going to + 동사원형”은 “~할 거예요”라는 뜻으로 이미 마음먹은 일을 말해요. be going to bed 는 “자러 가다”라는 굳어진 표현이에요.',
+          grammar: 'be going to + 동사원형 — 앞으로 할 일. go to bed = 자러 가다.',
+          words: [['tired', '피곤한'], ['go to bed', '자러 가다'], ['early', '일찍']],
+          stress: "I'm **REAL**ly **TIRED**, so I'm **GO**ing to **BED** **EAR**ly to**NIGHT**.",
+          liaison: 'going‿to → ‘고잉투’ · bed‿early → ‘베더얼리’',
+          phrases: ['going to']
+        },
+        {
+          en: 'What do you want to watch on TV?',
+          ko: 'TV에서 뭐 보고 싶어요?',
+          usage: '가족이 소파에 모였을 때 무엇을 볼지 물어보는 말이에요. “What do you want to ~?”는 상대가 원하는 것을 묻는 기본 틀이라 TV 프로그램·음식·음악 무엇에나 그대로 쓸 수 있어요.',
+          grammar: 'want to + 동사원형 — 하고 싶다. 의문문에서는 what 이 앞으로.',
+          words: [['want to', '~하고 싶다'], ['watch', '보다(시청하다)']],
+          stress: '**WHAT** do you **WANT** to **WATCH** on **TV**?',
+          liaison: 'want‿to → ‘원투’ · on‿TV → ‘온티비’'
+        }
+      ]
     },
     '2026-12-21': {
       en: "I'd like two tickets for the seven o'clock show.",
@@ -4600,27 +4683,91 @@ window.FAMILY_BOARD_CONFIG = {
       grammar: "I'd like ~ = I would like ~ — ‘원해요’를 정중하게. for + 시간/대상.",
       words: [['ticket', '표'], ['show', '공연']],
       stress: "I'd **LIKE** **TWO** **TICK**ets for the **SEV**en o'**CLOCK** **SHOW**.",
-      liaison: 'tickets‿for → ‘티킷포’ · seven‿o’clock → ‘세브너클락’'
+      liaison: 'tickets‿for → ‘티킷포’ · seven‿o’clock → ‘세브너클락’',
+      more: [
+        {
+          en: 'Excuse me, where is the restroom?',
+          ko: '실례지만, 화장실이 어디예요?',
+          usage: '식당·매장·공항처럼 낯선 곳에서 길을 물을 때 가장 먼저 쓰는 말이에요. “Excuse me”로 먼저 말을 걸고 “Where is ~?”로 장소를 묻는 공식이에요. restroom 대신 bathroom·station·exit 를 넣으면 그대로 응용돼요.',
+          grammar: 'Excuse me — 말 걸기 전 정중한 표현. Where is + 장소? — 장소 묻기.',
+          words: [['excuse me', '실례합니다'], ['restroom', '화장실']],
+          stress: 'Ex**CUSE** me, **WHERE** is the **REST**room?',
+          liaison: 'where‿is → ‘웨어이즈’ · restroom 은 앞에 강세: REST-room',
+          phrases: ['excuse me']
+        },
+        {
+          en: 'How much time do we have?',
+          ko: '우리 시간 얼마나 있어요?',
+          usage: '약속이나 공연에 들어가기 전 “시간이 얼마나 남았지?” 하고 물을 때 쓰는 말이에요. “How much + 명사”로 양을 물어요 — time 대신 money·water·sugar 를 넣어 쓸 수 있어요.',
+          grammar: 'How much + 명사 + do we have? — 양이나 남은 시간 묻기.',
+          words: [['how much', '얼마나'], ['time', '시간']],
+          stress: 'How **MUCH** **TIME** do we **HAVE**?',
+          liaison: 'time‿do → ‘타임두’ · do‿we → ‘두위’'
+        }
+      ]
     },
     '2026-12-22': {
-      en: 'Do you mind if I open the window?',
-      ko: '창문 좀 열어도 괜찮을까요?',
-      usage: '버스·회의실·식당처럼 함께 쓰는 공간에서 창문을 열어도 되는지 허락을 구할 때 써요. 주의할 점은 대답이에요 — 괜찮으면 “No, I don’t mind.”라고 해요. “Yes”는 “신경 쓰인다”, 즉 거절로 들리기 때문에 이 반전이 시험에도 자주 나와요.',
-      level: '중급',
-      grammar: 'Do you mind if + 주어 + 동사? — 허락 구하기. 괜찮으면 No, I don’t.',
-      words: [['mind', '꺼리다, 신경 쓰다'], ['open', '열다']],
-      stress: 'Do you **MIND** if I **O**pen the **WIN**dow?',
-      liaison: 'mind‿if → ‘마인디프’ · open‿the → ‘오픈더’'
+      en: 'Could you help me for a minute?',
+      ko: '잠깐만 좀 도와줄 수 있어요?',
+      usage: '뭔가 짧게 도움을 청할 때 쓰는 부드러운 부탁이에요. “Could you ~?”는 “Can you ~?”보다 한 단계 공손하고, “for a minute”은 “잠깐만”이라는 뜻이라 상대 부담을 줄여 줘요.',
+      level: '초급',
+      grammar: 'Could you + 동사원형? — 정중한 부탁. help + 사람 + with ~.',
+      words: [['help', '돕다'], ['for a minute', '잠깐만']],
+      stress: 'Could you **HELP** me for a **MIN**ute?',
+      liaison: 'help‿me → ‘헬미’ · for‿a → ‘포러’',
+      phrases: ['for a minute'],
+      more: [
+        {
+          en: 'This soup is too hot for me.',
+          ko: '이 수프는 나한테 너무 뜨거워요.',
+          usage: '음식이 너무 뜨겁거나 매워서 못 먹겠다고 말할 때 쓰는 틀을 보여 주는 말이에요. “too + 형용사 + for me”는 “나한테는 너무 ~해요”라는 뜻이고, hot 대신 spicy·salty·sweet 을 넣으면 그대로 응용돼요.',
+          grammar: 'too + 형용사 + for + 사람 — ‘~에게 너무 ~하다’.',
+          words: [['soup', '수프, 국'], ['too hot', '너무 뜨거운']],
+          stress: 'This **SOUP** is **TOO HOT** for **ME**.',
+          liaison: 'hot‿for → ‘핫포’ · for‿me → ‘포미’'
+        },
+        {
+          en: "I think it's going to rain this afternoon.",
+          ko: '오늘 오후에 비가 올 것 같아요.',
+          usage: '날씨 이야기로 가볍게 말을 걸 때 쓰는 문장이에요. “I think ~”는 “~인 것 같아요”라 단정하지 않고 부드럽게 말해요. “be going to + 동사원형”은 “~할 것 같아요”라는 예측에도 써요.',
+          grammar: 'I think (that) + 문장 — ~인 것 같다. be going to — 곧 ~할 것이다.',
+          words: [['rain', '비가 오다'], ['this afternoon', '오늘 오후']],
+          stress: 'I **THINK** it’s **GO**ing to **RAIN** this after**NOON**.',
+          liaison: 'going‿to → ‘고잉투’ · this‿afternoon → ‘디새프터눈’',
+          phrases: ['going to']
+        }
+      ]
     },
     '2026-12-23': {
-      en: 'She suggested that we take the earlier train to avoid the crowd.',
-      ko: '그녀는 붐비는 걸 피하려면 더 이른 기차를 타자고 제안했어요.',
-      usage: '다른 사람이 한 제안을 제3자에게 전달할 때 쓰는 말이에요. “suggest that + 주어 + 동사원형”이라 take 처럼 원형이 오고, to avoid 는 “~을 피하려고”라는 목적을 붙여요. 회의에서 합의된 내용을 정리해 옮길 때 자주 쓰는 문형이에요.',
-      level: '고급',
-      grammar: 'suggest that + 주어 + (should) 동사원형 — take. to avoid = ~하기 위해.',
-      words: [['suggest', '제안하다'], ['earlier', '더 이른'], ['avoid the crowd', '붐비는 것을 피하다']],
-      stress: 'She sug**GEST**ed that we **TAKE** the **EAR**lier **TRAIN** to a**VOID** the **CROWD**.',
-      liaison: 'take‿the → ‘테이크더’ · avoid‿the → ‘어보이드더’'
+      en: 'Where did you buy that jacket?',
+      ko: '그 재킷 어디서 샀어요?',
+      usage: '친구가 입고 온 옷이나 물건이 마음에 들 때 칭찬 대신 묻는 말이에요. “Where did you buy ~?”는 과거 사실을 묻는 기본 의문문이고, jacket 대신 shoes·bag·phone 을 넣으면 그대로 쓸 수 있어요.',
+      level: '초급',
+      grammar: 'Where did + 주어 + 동사원형? — 지나간 일 묻기. did 가 오면 동사는 원형.',
+      words: [['buy', '사다'], ['jacket', '재킷, 겉옷']],
+      stress: '**WHERE** did you **BUY** that **JACK**et?',
+      liaison: 'did‿you → ‘디쥬’ · buy‿that → ‘바이댓’',
+      more: [
+        {
+          en: "I'm looking for my keys. Have you seen them?",
+          ko: '열쇠를 찾고 있는데, 혹시 봤어요?',
+          usage: '잃어버린 물건을 찾으며 주변 사람에게 물을 때 쓰는 말이에요. “look for”는 “찾다”가 아니라 “찾고 있는 중”이라는 진행형이에요. “Have you seen ~?”은 “혹시 봤어요?”라는 뜻으로 과거 경험을 묻는 표현이에요.',
+          grammar: 'look for — ~을 찾다. Have you seen ~? — 현재완료로 경험 묻기.',
+          words: [['look for', '찾다'], ['keys', '열쇠들']],
+          stress: "I'm **LOOK**ing for my **KEYS**. Have you **SEEN** them?",
+          liaison: 'looking‿for → ‘루킹포’ · seen‿them → ‘씬뎀’',
+          phrases: ['looking for']
+        },
+        {
+          en: 'Can I have the menu, please?',
+          ko: '메뉴판 좀 주시겠어요?',
+          usage: '식당에 앉자마자 메뉴판을 달라고 할 때 쓰는 말이에요. “Can I have ~?”는 “~주실 수 있어요?”라는 가장 흔한 부탁 틀이라 menu 대신 water·coffee·the bill 을 넣으면 그대로 써요.',
+          grammar: 'Can I have ~? — 정중하게 달라고 하기. the menu = (그 집의) 메뉴판.',
+          words: [['menu', '메뉴판'], ['have', '(음식 등을) 받다, 주문하다']],
+          stress: 'Can I **HAVE** the **MEN**u, **PLEASE**?',
+          liaison: 'have‿the → ‘해브더’ · Can‿I → ‘캐나이’'
+        }
+      ]
     },
     '2026-12-24': {
       en: "Merry Christmas! Let's open the presents together.",
@@ -4630,27 +4777,93 @@ window.FAMILY_BOARD_CONFIG = {
       grammar: "Let's + 동사원형 — 제안. 함께 하는 일에는 together 를 붙여요.",
       words: [['present', '선물'], ['together', '함께']],
       stress: '**MER**ry **CHRIST**mas! Let’s **O**pen the **PRES**ents to**GETH**er.',
-      liaison: 'open‿the → ‘오픈더’ · presents‿together → ‘프레즌투게더’'
+      liaison: 'open‿the → ‘오픈더’ · presents‿together → ‘프레즌투게더’',
+      more: [
+        {
+          en: 'What are you going to ask Santa for?',
+          ko: '산타 할아버지한테 뭐 받고 싶어?',
+          usage: '크리스마스 전날 아이에게 소원을 물어볼 때 쓰는 말이에요. “ask + 사람 + for + 물건”은 “~에게 ~을 달라고 하다”라는 뜻이라 선물·도움 무엇에나 쓸 수 있어요.',
+          grammar: 'ask + 사람 + for + 물건 — ~에게 ~을 달라고 하다.',
+          words: [['ask for', '달라고 하다'], ['Santa', '산타']],
+          stress: '**WHAT** are you **GO**ing to **ASK** **SAN**ta **FOR**?',
+          liaison: 'going‿to → ‘고잉투’ · ask‿Santa → ‘애스쌘타’',
+          phrases: ['going to']
+        },
+        {
+          en: 'Thank you so much for the gift!',
+          ko: '선물 정말 고마워요!',
+          usage: '선물이나 도움을 받고 고마움을 크게 표현할 때 쓰는 말이에요. “Thank you so much for ~”는 “~해 줘서 정말 고마워요”라 thank you for 뒤에 명사나 동명사를 붙여요.',
+          grammar: 'Thank you for + 명사/-ing — ~에 감사해요. so much 로 강조.',
+          words: [['gift', '선물'], ['thank you for', '~에 대해 고마워요']],
+          stress: '**THANK** you **SO** much for the **GIFT**!',
+          liaison: 'thank‿you → ‘땡큐’ · for‿the → ‘포더’'
+        }
+      ]
     },
     '2026-12-25': {
-      en: "I'm looking forward to seeing everyone at dinner tonight.",
-      ko: '오늘 저녁에 다들 만나기를 기대하고 있어요.',
-      usage: '모임이나 저녁 약속을 앞두고 기대를 전할 때 써요. 초대에 답하거나, 이메일·메시지 끝에 붙이는 인사로도 자연스러워요. “look forward to”의 to 는 전치사라서 뒤에 seeing 처럼 동명사가 와요 — “to see”로 쓰면 틀리는 자리예요.',
-      level: '중급',
-      grammar: 'look forward to + -ing — to 는 전치사라 뒤에 동명사(seeing)가 와요.',
-      words: [['look forward to', '기대하다'], ['everyone', '모두']],
-      stress: "I'm **LOOK**ing **FOR**ward to **SEE**ing **EV**eryone at **DIN**ner to**NIGHT**.",
-      liaison: 'forward‿to → ‘포워드투’ · seeing‿everyone → ‘시잉에브리원’'
+      en: 'Would you like some more bread?',
+      ko: '빵 좀 더 드릴까요?',
+      usage: '식탁에서 상대에게 음식을 더 권할 때 쓰는 정중한 말이에요. “Would you like ~?”은 “~드릴까요?”라는 뜻의 권유이자 질문이에요. “Do you want ~?”보다 정중해서 손님과 식사 자리에도 좋아요.',
+      level: '초급',
+      grammar: 'Would you like ~? — 정중한 권유·질문. some more = 좀 더.',
+      words: [['would you like', '드릴까요?'], ['bread', '빵']],
+      stress: 'Would you **LIKE** some **MORE** **BREAD**?',
+      liaison: 'would‿you → ‘우쥬’ · more‿bread → ‘모어브레드’',
+      phrases: ['would you like'],
+      more: [
+        {
+          en: 'I got a new sweater for Christmas.',
+          ko: '크리스마스 선물로 새 스웨터를 받았어요.',
+          usage: '받은 선물이나 새로 생긴 물건을 가족·친구에게 자랑하듯 알릴 때 쓰는 말이에요. “get + 물건 + for + 행사”는 “~ 선물로 ~을 받다”라는 뜻이라 birthday·graduation 을 넣어도 돼요.',
+          grammar: 'get + 물건 + for + 행사 — ~를 위해 ~을 받다. 과거형 got.',
+          words: [['sweater', '스웨터'], ['Christmas', '크리스마스']],
+          stress: 'I **GOT** a **NEW** **SWEAT**er for **CHRIST**mas.',
+          liaison: 'got‿a → ‘가터’ · for‿Christmas → ‘포크리스머스’',
+          phrases: ['a new']
+        },
+        {
+          en: "Let's take a picture together!",
+          ko: '같이 사진 한 장 찍어요!',
+          usage: '가족이 모인 자리에서 기념사진을 찍자고 할 때 쓰는 말이에요. “Let’s + 동사원형”은 “~하자”라는 제안이고, “take a picture”는 “사진을 찍다”라는 굳어진 표현이에요.',
+          grammar: "Let's + 동사원형 — 제안. take a picture = 사진을 찍다.",
+          words: [['take a picture', '사진을 찍다'], ['together', '함께']],
+          stress: "Let's **TAKE** a **PIC**ture to**GETH**er!",
+          liaison: 'take‿a → ‘테이커’ · picture‿together → ‘픽처투게더’',
+          phrases: ['take a picture']
+        }
+      ]
     },
     '2026-12-26': {
-      en: 'No matter how busy I am, I try to read for twenty minutes before bed.',
-      ko: '아무리 바빠도 자기 전에 20분은 책을 읽으려고 해요.',
-      usage: '자기 습관이나 생활 방식을 소개할 때 쓰는 말이에요. “No matter how ~”는 “아무리 ~해도”라서 변명처럼 들리지 않고 꾸준함을 보여 줘요. 면접·자기소개·가벼운 일상 대화 어디에나 쓸 수 있어요.',
-      level: '고급',
-      grammar: 'No matter how + 형용사 + 주어 + 동사 — ‘아무리 ~해도’. try to + 동사원형.',
-      words: [['no matter how', '아무리 ~해도'], ['before bed', '자기 전에']],
-      stress: 'No **MAT**ter how **BU**sy I **AM**, I **TRY** to **READ** for **TWEN**ty **MIN**utes before **BED**.',
-      liaison: 'matter‿how → ‘매러하우’ · minutes‿before → ‘미닛츠비포’'
+      en: "What's your plan for New Year's Day?",
+      ko: '새해 첫날 계획이 뭐예요?',
+      usage: '연말연시에 가족·친구에게 계획을 물을 때 쓰는 말이에요. “What’s your plan for ~?”는 “~에 대한 계획이 뭐예요?”라는 뜻이라 weekend·the holidays·summer 를 넣어 그대로 응용돼요.',
+      level: '초급',
+      grammar: "What's your plan for + 명사? — ~ 계획이 뭐예요?",
+      words: [['plan', '계획'], ["New Year's Day", '새해 첫날']],
+      stress: "What's your **PLAN** for **NEW** Year's **DAY**?",
+      liaison: 'plan‿for → ‘플랜포’ · New‿Year’s → ‘뉴이어즈’',
+      more: [
+        {
+          en: "I'm going to make a list of my goals.",
+          ko: '올해 목표를 적어 볼 거예요.',
+          usage: '새해 목표를 세우는 이야기를 할 때 쓸 수 있는 말이에요. “make a list of ~”는 “~의 목록을 만들다”라는 뜻이고, goal 대신 wishes·things to do 를 넣으면 “하고 싶은 일 목록”이 돼요.',
+          grammar: 'make a list of + 명사 — ~ 목록을 만들다. be going to — ~할 예정.',
+          words: [['make a list', '목록을 만들다'], ['goal', '목표']],
+          stress: "I'm **GO**ing to **MAKE** a **LIST** of my **GOALS**.",
+          liaison: 'make‿a → ‘메이커’ · list‿of → ‘리스트브’',
+          phrases: ['going to', 'make a list']
+        },
+        {
+          en: 'Thank you for a wonderful year.',
+          ko: '멋진 한 해였어요, 고마워요.',
+          usage: '송년 모임이나 연말 저녁 식사에서 한 해를 함께 보낸 가족·친구에게 건네는 인사말이에요. “Thank you for ~” 뒤에 명사구를 붙이면 “~해 줘서 고마워요”라는 뜻이 돼요.',
+          grammar: 'Thank you for + 명사구 — ~에 감사의 인사.',
+          words: [['wonderful', '멋진'], ['year', '한 해']],
+          stress: '**THANK** you for a **WON**derful **YEAR**.',
+          liaison: 'for‿a → ‘포러’ · wonderful‿year → ‘원더풀리어’',
+          phrases: ['a wonderful']
+        }
+      ]
     }
   };
 
@@ -4969,6 +5182,54 @@ window.FAMILY_BOARD_CONFIG = {
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function levelOf(v) { return POINTS[v] ? v : '중급'; }
 
+  /* 이 날짜에 적용되는 레벨 — 잠금 기간(LOCK_START~)이면 잠금 레벨, 아니면 레슨 레벨 */
+  function lockedAt(date) { return !!(LEVEL_LOCK && LOCK_START && date && date >= LOCK_START); }
+  function levelFor(date, level) {
+    if (lockedAt(date)) return LEVEL_LOCK;
+    return levelOf(level);
+  }
+
+  /* 문장 하나를 몇 번 성공해야 하는가.
+     · 2026-12-20 이전 날짜: 예전 규칙 그대로 5회
+     · 그 이후(잠금 기간): 잠금 레벨의 기준(초급 10회 · 중급/고급 5회)
+     · 날짜를 안 주면 레벨 기준만 본다(초급 10 · 중급 5 · 고급 5) */
+  function needOf(level, date) {
+    if (date && LOCK_START && date < LOCK_START) return NEED_OLD;
+    var lv = levelFor(date, level);
+    return NEED_BY_LEVEL[lv] || NEED_OLD;
+  }
+
+  /* 그날 한 문장(기본은 첫 문장)의 성공 횟수 — 문장별 기록(byLesson)이 없으면 speaks(첫 문장)를 쓴다 */
+  function speaksOf(day, idx) {
+    if (!day) return 0;
+    idx = idx || 0;
+    if (day.byLesson && has(day.byLesson, String(idx))) return num(day.byLesson[String(idx)]);
+    return idx === 0 ? num(day.speaks) : 0;
+  }
+
+  /* 그날 모든 문장의 성공 횟수 합 */
+  function daySpeaks(day) {
+    if (!day) return 0;
+    if (!day.byLesson) return num(day.speaks);
+    var total = 0, k;
+    for (k in day.byLesson) if (has(day.byLesson, k)) total += num(day.byLesson[k]);
+    return total;
+  }
+
+  /* 진행 흔적이 조금이라도 있는가 (주간 날짜 칸의 반쯤 표시) */
+  function hasProgress(day) { return !!day && !day.passed && daySpeaks(day) > 0; }
+
+  /* 그날 통과했나 — count(그날 문장 수)가 1이면 그 문장이, 여러 개면 전부 각자의 기준을 채워야 한다.
+     이미 passed: true 인 날은 레벨과 관계없이 그대로 통과.
+     (기존 숫자 기록 speaks 는 첫 문장의 횟수로 읽힌다 → speaksOf(day, 0)) */
+  function dayDone(day, lv, count, date) {
+    if (!day) return false;
+    if (day.passed) return true;
+    var need = needOf(lv, date), n = Math.max(1, count || 1), i;
+    for (i = 0; i < n; i++) if (speaksOf(day, i) < need) return false;
+    return true;
+  }
+
   function emptyProgress() { return { v: 1, days: {}, weeks: {}, updated: 0 }; }
 
   function normalizeProgress(o) {
@@ -4979,14 +5240,28 @@ window.FAMILY_BOARD_CONFIG = {
       for (k in days) {
         if (!has(days, k) || !days[k] || typeof days[k] !== 'object') continue;
         var d = days[k];
+        var dlv = levelOf(d.level);
+        var dneed = needOf(dlv, k);
+        var sp = clamp(Math.round(num(d.speaks)), 0, dneed);
+        /* 문장별 성공 횟수 — 예전 숫자 기록에는 없어서 첫 문장(speaks)만 있는 것으로 본다 */
+        var bl = null, bk;
+        if (d.byLesson && typeof d.byLesson === 'object') {
+          for (bk in d.byLesson) {
+            if (!has(d.byLesson, bk) || !/^\d+$/.test(bk)) continue;
+            if (!bl) bl = {};
+            bl[bk] = clamp(Math.round(num(d.byLesson[bk])), 0, dneed);
+          }
+          if (bl && has(bl, '0')) sp = bl['0'];
+        }
         p.days[k] = {
-          speaks: clamp(Math.round(num(d.speaks)), 0, NEED),
+          speaks: sp,
           passed: d.passed === true,
           points: Math.max(0, num(d.points)),
-          level: levelOf(d.level),
+          level: dlv,
           /* 그 날 통과한 날짜(자정 전 통과면 그 날 자신). 예전 기록에는 없어서 빈 값 */
           on: typeof d.on === 'string' && parseISO(d.on) ? d.on : ''
         };
+        if (bl) p.days[k].byLesson = bl;
       }
     }
     if (weeks && typeof weeks === 'object') {
@@ -5022,30 +5297,47 @@ window.FAMILY_BOARD_CONFIG = {
     return !d.on || d.on === date;
   }
 
-  /* 95% 이상 말하기 1회 → 성공 횟수 +1, 5회면 통과 + 점수(한 번만).
+  /* 95% 이상 말하기 1회 → 그 문장 성공 횟수 +1.
+     한 문장짜리 날(중급·고급, 2026-12-20 이전)은 그 문장이 기준(5회)에 닿으면 통과,
+     여러 문장짜리 날(초급 세 문장)은 모든 문장이 각자의 기준(10회)에 닿아야 통과 + 점수(한 번만).
+     opts = { index: 문장 번호(0~), count: 그날 문장 수(1~3) } — 안 주면 첫 문장 · 1문장짜리 날.
      통과한 날의 점수는 그 주 일~토 연속 일수 콤보(2~7배)로 정해지고,
      주간 기록 전체를 다시 계산해 앞뒤 날짜의 점수도 함께 맞춘다. */
-  function recordSpeak(p, date, level, acc, today) {
-    var lv = levelOf(level);
+  function recordSpeak(p, date, level, acc, today, opts) {
+    opts = opts || {};
+    var idx = Math.max(0, parseInt(opts.index, 10) || 0);
+    var count = Math.max(1, parseInt(opts.count, 10) || 1);
+    var lv = levelFor(date, level);
+    var need = needOf(lv, date);
     var d = p.days[date] ? p.days[date] : null;
-    var before = d ? { speaks: d.speaks, passed: d.passed } : { speaks: 0, passed: false };
+    var before = d ? { speaks: speaksOf(d, idx), passed: d.passed } : { speaks: 0, passed: false };
     var info;
     if (!(num(acc) >= PASS)) {
       info = comboInfo(p, date, lv);
-      return { ok: false, acc: num(acc), speaks: before.speaks, passed: before.passed, gained: 0,
-               done: before.speaks >= NEED, combo: info.combo, streak: info.streak, points: info.points,
+      return { ok: false, acc: num(acc), speaks: before.speaks, need: need, index: idx, count: count,
+               passed: before.passed, gained: 0,
+               done: dayDone(d, lv, count, date), combo: info.combo, streak: info.streak, points: info.points,
                late: !!info.late };
     }
     if (before.passed) {
       info = comboInfo(p, date, lv);
-      return { ok: true, already: true, acc: num(acc), speaks: before.speaks, passed: true, gained: 0, done: true,
+      return { ok: true, already: true, acc: num(acc), speaks: before.speaks, need: need, index: idx, count: count,
+               passed: true, gained: 0, done: true,
                combo: info.combo, streak: info.streak, points: info.points, late: !!info.late };
     }
     d = dayOf(p, date);
-    d.level = lv;
-    d.speaks = clamp(d.speaks + 1, 0, NEED);
+    d.level = lv;                       /* 이 날의 레벨을 먼저 정해 놓고 그 레벨의 기준으로 센다 */
+    var next = clamp(speaksOf(d, idx) + 1, 0, need);
+    if (count > 1 || idx > 0) {
+      /* 여러 문장짜리 날 — 문장별 성공 횟수. 첫 문장(speaks)은 reading 호환용으로 함께 맞춘다 */
+      if (!d.byLesson) d.byLesson = { '0': num(d.speaks) };
+      d.byLesson[String(idx)] = next;
+      if (idx === 0) d.speaks = next;
+    } else {
+      d.speaks = next;                  /* 한 문장짜리 날 — 예전과 똑같은 저장 모양 */
+    }
     var gained = 0;
-    if (d.speaks >= NEED) {
+    if (dayDone(d, lv, count, date)) {
       d.passed = true;
       d.on = today && parseISO(today) ? today : date;   /* 통과한 날 — 오늘과 다르면 뒤늦은 통과 */
       recomputeWeek(p, weekStartOf(date));
@@ -5053,7 +5345,8 @@ window.FAMILY_BOARD_CONFIG = {
     }
     info = comboInfo(p, date, lv);
     p.updated = Date.now();
-    return { ok: true, already: false, acc: num(acc), speaks: d.speaks, passed: d.passed, gained: gained,
+    return { ok: true, already: false, acc: num(acc), speaks: next, need: need, index: idx, count: count,
+             passed: d.passed, gained: gained,
              done: d.passed, combo: info.combo, streak: info.streak, points: info.points, late: !!info.late };
   }
 
@@ -5062,14 +5355,31 @@ window.FAMILY_BOARD_CONFIG = {
     return p.weeks[weekStart];
   }
 
-  function examProgress(p, weekStart, dates) {
-    var ds = dates && dates.length ? dates : weekDates(weekStart);
+  /* 시험 한 칸의 열쇠 — 그날 첫 문장은 날짜 그대로(예전 기록과 호환), 두 번째부터는 '날짜#번호' (2026-12-20#1) */
+  function examKey(date, idx) { return idx ? date + '#' + idx : date; }
+
+  /* 시험 칸 목록 정리 — 날짜 문자열 / {date, idx, key} 어느 쪽이 와도 {date, idx, key} 로 맞춘다 */
+  function examStepsOf(steps, weekStart) {
+    var raw = steps && steps.length ? steps : weekDates(weekStart), out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var s = raw[i];
+      if (typeof s === 'string') { out.push({ date: s, idx: 0, key: s }); continue; }
+      if (!s || !s.date) continue;
+      var idx = parseInt(s.idx, 10) || 0;
+      out.push({ date: s.date, idx: idx, key: s.key || examKey(s.date, idx) });
+    }
+    return out;
+  }
+
+  function examProgress(p, weekStart, steps) {
+    var list = examStepsOf(steps, weekStart);
     var w = p.weeks[weekStart] || { write: {}, speak: {}, done: false, bonus: 0 };
     var rows = [], done = 0;
-    for (var i = 0; i < ds.length; i++) {
-      var wrote = w.write[ds[i]] === true, spoke = w.speak[ds[i]] === true;
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      var wrote = w.write[st.key] === true, spoke = w.speak[st.key] === true;
       if (wrote && spoke) done++;
-      rows.push({ date: ds[i], wrote: wrote, spoke: spoke });
+      rows.push({ date: st.date, idx: st.idx, key: st.key, wrote: wrote, spoke: spoke });
     }
     return {
       rows: rows, done: done, total: rows.length,
@@ -5078,16 +5388,16 @@ window.FAMILY_BOARD_CONFIG = {
     };
   }
 
-  function markExam(p, weekStart, date, kind) {
+  function markExam(p, weekStart, key, kind) {
     var w = examWeekOf(p, weekStart);
-    if (kind === 'speak') w.speak[date] = true;
-    else w.write[date] = true;
+    if (kind === 'speak') w.speak[key] = true;
+    else w.write[key] = true;
     p.updated = Date.now();
     return w;
   }
 
-  function finishWeek(p, weekStart, dates) {
-    var st = examProgress(p, weekStart, dates);
+  function finishWeek(p, weekStart, steps) {
+    var st = examProgress(p, weekStart, steps);
     if (!st.complete) return { done: false, bonus: 0 };
     var w = examWeekOf(p, weekStart);
     if (w.done) return { done: true, bonus: 0, already: true };
@@ -5214,7 +5524,7 @@ window.FAMILY_BOARD_CONFIG = {
     for (i = 0; i < ds.length; i++) {
       var d = p.days[ds[i]];
       if (d && d.passed) passed++;
-      if (d) speaks += d.speaks;
+      if (d) speaks += daySpeaks(d);
       if (rows[i].combo > best) best = rows[i].combo;
     }
     var w = p.weeks[weekStart];
@@ -5308,12 +5618,44 @@ window.FAMILY_BOARD_CONFIG = {
     return normalizeEn(a) === normalizeEn(b);
   }
 
+  /* 내장 레슨의 그날 문장들 — 첫 문장(en/ko/...) + more 배열(초급 날의 나머지 두 문장).
+     more 문장에 level 이 없으면 첫 문장 level 을 그대로 따른다. */
+  function builtinSentences(date) {
+    var s = LESSONS[date];
+    if (!s) return [];
+    var out = [s];
+    if (s.more && s.more.length) {
+      for (var i = 0; i < s.more.length; i++) {
+        var m = s.more[i];
+        if (m && !m.level) {
+          var copy = {}, k;
+          for (k in m) if (has(m, k)) copy[k] = m[k];
+          copy.level = s.level;
+          m = copy;
+        }
+        out.push(m);
+      }
+    }
+    return out;
+  }
+
+  /* 잠금 기간(LOCK_START~)의 레벨 고정 — 잠금 레벨 문장만 남기고 레벨을 잠금 값으로 바꾼다.
+     잠금 레벨인 문장이 하나도 없으면(아직 그 레벨로 안 바꾼 레슨) 있는 문장을 잠금 레벨로 본다. */
+  function applyLevelLock(date, list) {
+    if (!lockedAt(date)) return list;
+    var out = [], i;
+    for (i = 0; i < list.length; i++) if (list[i].level === LEVEL_LOCK) out.push(list[i]);
+    if (!out.length) out = list;
+    for (i = 0; i < out.length; i++) out[i].level = LEVEL_LOCK;
+    return out;
+  }
+
   /* 내장 레슨 + Firebase 레슨. 같은 문장이면 Firebase 값이 이기고,
      Firebase 에 없던 문장은 뒤에 덧붙인다. */
   function lessonList(date, remote) {
-    var base = LESSONS[date] ? [LESSONS[date]] : [];
+    var base = builtinSentences(date);
     var extra = remoteList(remote && remote[date]);
-    if (!extra.length) return base.map(function (s) { return withSource(s, 'builtin'); });
+    if (!extra.length) return applyLevelLock(date, base.map(function (s) { return withSource(s, 'builtin'); }));
     var out = [];
     for (var i = 0; i < extra.length; i++) {
       var r = extra[i];
@@ -5332,7 +5674,7 @@ window.FAMILY_BOARD_CONFIG = {
       }, 'remote'));
     }
     for (var j = out.length; j < base.length; j++) out.push(withSource(base[j], 'builtin'));
-    return out;
+    return applyLevelLock(date, out);
   }
 
   function withSource(s, src) {
@@ -5350,6 +5692,19 @@ window.FAMILY_BOARD_CONFIG = {
     WEEK_BONUS: WEEK_BONUS,
     PASS: PASS,
     NEED: NEED,
+    NEED_OLD: NEED_OLD,
+    NEED_BY_LEVEL: NEED_BY_LEVEL,
+    LEVEL_LOCK: LEVEL_LOCK,
+    LOCK_START: LOCK_START,
+    needOf: needOf,
+    levelFor: levelFor,
+    lockedAt: lockedAt,
+    speaksOf: speaksOf,
+    daySpeaks: daySpeaks,
+    dayDone: dayDone,
+    hasProgress: hasProgress,
+    examKey: examKey,
+    builtinSentences: builtinSentences,
     DAY_NAMES: DAY_NAMES,
     LESSONS: LESSONS,
     COMMON_PHRASES: COMMON_PHRASES,
@@ -5664,11 +6019,17 @@ window.FAMILY_BOARD_CONFIG = {
     return audioEl;
   }
 
-  /* 그 날짜에 그 문장의 MP3 가 있으면 주소 — 내장 레슨과 문장이 같을 때만 */
+  /* 그 날짜에 그 문장의 MP3 가 있으면 주소 — 내장 레슨의 문장과 같을 때만.
+     초급 날 세 문장은 audio/<날짜>.mp3(첫 문장), audio/<날짜>-2.mp3, audio/<날짜>-3.mp3 */
   function lessonAudio(date, text) {
-    var s = date && LESSONS[date] ? LESSONS[date] : null;
-    if (!s || !sameSentence(s.en, text)) return '';
-    return 'audio/' + date + '.mp3';
+    if (!date) return '';
+    var base = CORE.builtinSentences(date), i;
+    for (i = 0; i < base.length; i++) {
+      if (sameSentence(base[i].en, text)) {
+        return 'audio/' + date + (i > 0 ? '-' + (i + 1) : '') + '.mp3';
+      }
+    }
+    return '';
   }
 
   function stopAudio() {
@@ -5882,7 +6243,7 @@ window.FAMILY_BOARD_CONFIG = {
   }
 
   function recKeyToday(i) { return 'today:' + (state.date || todayStr()) + ':' + i; }
-  function recKeyExam(date) { return 'exam:' + date; }
+  function recKeyExam(key) { return 'exam:' + key; }
 
   function isRecording(key) {
     return !!(micJob && !micJob.finished && micJob.key === key);
@@ -6153,12 +6514,14 @@ window.FAMILY_BOARD_CONFIG = {
     list.innerHTML = html;
     var rule = $('en-rule');
     if (rule) {
-      rule.innerHTML = '매일 미션 통과(95% 이상으로 ' + NEED + '번 말하기) — 초급 <b>15점</b> · 중급 <b>20점</b> · '
+      rule.innerHTML = '매일 미션 통과(95% 이상으로 초급 <b>' + NEED_BY_LEVEL['초급'] + '번</b>×3문장 · 중급·고급 <b>'
+                       + NEED_BY_LEVEL['중급'] + '번</b>) — 초급 <b>15점</b> · 중급 <b>20점</b> · '
                      + '고급 <b>30점</b><br>'
+                     + (LEVEL_LOCK ? '지금은 <b>' + LEVEL_LOCK + '</b>만 나와요 (' + LOCK_START + '부터 레벨 고정) — ' + LOCK_START + ' 전 날은 5번 그대로<br>' : '')
                      + '한 주(일~토) <b>2일 연속</b>부터 <b>2콤보</b> — 3일 연속 ×3 … 7일 연속 <b>×7</b>, '
                      + '매주 일요일 콤보 초기화<br>'
                      + '그 날 안에(자정 전) 통과해야 콤보가 이어져요 — 지난 날을 뒤늦게 채우면 기본점수만<br>'
-                     + '토요일 통합 시험 통과(일~토 7문장 영작+말하기) — <b>+' + WEEK_BONUS + '점</b>';
+                     + '토요일 통합 시험 통과(일~토 모든 문장 영작+말하기) — <b>+' + WEEK_BONUS + '점</b>';
     }
   }
 
@@ -6189,7 +6552,7 @@ window.FAMILY_BOARD_CONFIG = {
       if (d === state.date) cls += ' is-on';
       if (d === today) cls += ' is-today';
       if (day && day.passed) cls += ' is-pass';
-      else if (day && day.speaks > 0) cls += ' is-half';
+      else if (CORE.hasProgress(day)) cls += ' is-half';
       var combo = 0;
       if (day && day.passed) combo = CORE.comboInfo(p, d).combo;
       html += '<button type="button" class="' + cls + '" data-date="' + d + '"' +
@@ -6366,11 +6729,13 @@ window.FAMILY_BOARD_CONFIG = {
     saySynth(say, 1);
   }
 
-  function cardHTML(s, i) {
+  function cardHTML(s, i, total, sentDone) {
     var listening = isListening('today', i);
-    return '<article class="en-card" data-level="' + esc(s.level) + '">' +
+    return '<article class="en-card" data-level="' + esc(s.level) + '" data-sent="' + i + '">' +
       '<div class="en-card-top">' +
         '<span class="en-lv ' + lvClass(s.level) + '">' + esc(s.level) + '</span>' +
+        (total > 1 ? '<span class="en-sent' + (sentDone ? ' is-done' : '') + '">' +
+          (sentDone ? '✓ ' : '') + '문장 ' + (i + 1) + '/' + total + '</span>' : '') +
         (s.source === 'remote' ? '<span class="en-src">가족이 더한 레슨</span>' : '') +
       '</div>' +
       '<p class="en-line" lang="en">' + wordLineHTML(s.en, CORE.phrasesOf(s)) + '</p>' +
@@ -6403,6 +6768,17 @@ window.FAMILY_BOARD_CONFIG = {
     '</article>';
   }
 
+  /* 여러 문장짜리 날(초급 3문장)의 미션 한 줄 — 문장별 점(need 개)과 x/need */
+  function missionRowHTML(i, got, need, sentDone) {
+    var filled = sentDone ? need : Math.min(need, got);
+    var dots = '';
+    for (var j = 0; j < need; j++) dots += '<i class="' + (j < filled ? 'on' : '') + '"></i>';
+    return '<div class="en-mrow' + (sentDone ? ' is-done' : '') + '" data-sent="' + i + '">' +
+      '<span class="en-mlab">' + (sentDone ? '✓ ' : '') + '문장 ' + (i + 1) + '</span>' +
+      '<div class="en-dots" aria-hidden="true">' + dots + '</div>' +
+      '<span class="en-sentcount"><b>' + filled + '</b>/' + need + '</span></div>';
+  }
+
   function renderToday() {
     var d = state.date || todayStr();
     var today = todayStr();
@@ -6412,34 +6788,40 @@ window.FAMILY_BOARD_CONFIG = {
     $('en-dateSub').textContent = DAY_NAMES[CORE.weekday(d)] + '요일 · ' + sub;
     renderWeekStrip();
 
+    var p = progress[state.learner];
     var list = dayLessons(d);
+    var lv = list.length ? list[0].level : '중급';
+    var need = CORE.needOf(lv, d);
+    var day = p.days[d] || { speaks: 0, passed: false, points: 0, level: list.length ? list[0].level : '중급' };
     var cards = $('en-cards');
     if (!list.length) {
       cards.innerHTML = '<div class="en-empty"><b>이 날은 아직 레슨이 없어요.</b>' +
         '<p>가족이 Firebase 에 레슨을 더하면 여기에 나타나요.</p></div>';
     } else {
       var html = '';
-      for (var i = 0; i < list.length; i++) html += cardHTML(list[i], i);
+      for (var i = 0; i < list.length; i++) {
+        var sdone = day.passed === true || CORE.speaksOf(day, i) >= need;
+        html += cardHTML(list[i], i, list.length, sdone);
+      }
       cards.innerHTML = html;
     }
 
     var mission = $('en-mission');
     if (!list.length) { mission.innerHTML = ''; return; }
-    var p = progress[state.learner];
-    var day = p.days[d] || { speaks: 0, passed: false, points: 0, level: list[0].level };
-    var lv = list[0].level;
+    var multi = list.length > 1;
     var ci = CORE.comboInfo(p, d, lv);       /* 이 날 통과 시(또는 통과한) 콤보 */
     /* 지난 날을 지금 통과하면 자정이 지나 뒤늦은 통과 — 콤보 없이 기본점수만 */
     var latePreview = !day.passed && d < today;
     if (latePreview) ci = { passed: false, late: true, combo: 1, streak: 1, base: CORE.POINTS[lv], points: CORE.POINTS[lv] };
-    var dots = '';
-    for (var j = 0; j < NEED; j++) dots += '<i class="' + (j < day.speaks ? 'on' : '') + '"></i>';
     var head;
     if (day.passed) {
       head = (ci.late ? '지난 날 미션 통과! ' : '오늘 미션 통과! ') +
              '<b>+' + ci.points + '점</b> 받았어요 🎉';
+    } else if (multi) {
+      head = '문장마다 95% 이상으로 <b>' + need + '번</b> — ' + list.length +
+             '문장을 모두 채우면 통과 · <b>' + ci.points + '점</b>';
     } else {
-      head = '95% 이상으로 <b>' + NEED + '번</b> 말하면 통과 — <b>' + ci.points + '점</b>';
+      head = '95% 이상으로 <b>' + need + '번</b> 말하면 통과 — <b>' + ci.points + '점</b>';
     }
     var badgeCls = 'en-cbadge' + (ci.combo >= 2 && ci.passed ? ' is-on' : '');
     var badgeMain = ci.combo >= 2
@@ -6452,13 +6834,32 @@ window.FAMILY_BOARD_CONFIG = {
     var comboHTML = '<p class="' + badgeCls + '" id="en-combo">' +
       '<span class="en-cbadge-main">' + badgeMain + '</span>' +
       '<span class="en-cbadge-sub">' + badgeSub + '</span></p>';
+    var countHTML, progressHTML;
+    if (multi) {
+      var doneSents = 0, rows = '';
+      for (var k = 0; k < list.length; k++) {
+        var got = CORE.speaksOf(day, k);
+        var kdone = day.passed === true || got >= need;
+        if (kdone) doneSents += 1;
+        rows += missionRowHTML(k, got, need, kdone);
+      }
+      countHTML = '<span class="en-count" id="en-missionCount"><b>' + doneSents + '</b>/' + list.length + ' 문장</span>';
+      progressHTML = '<div class="en-mrows">' + rows + '</div>';
+    } else {
+      var filled1 = day.passed === true ? need : Math.min(need, CORE.speaksOf(day, 0));
+      var dots1 = '';
+      for (var j = 0; j < need; j++) dots1 += '<i class="' + (j < filled1 ? 'on' : '') + '"></i>';
+      countHTML = '<span class="en-count"><b>' + filled1 + '</b>/' + need + '</span>';
+      progressHTML = '<div class="en-dots" aria-hidden="true">' + dots1 + '</div>';
+    }
     mission.innerHTML =
       '<div class="en-mission-top"><span class="en-mission-title">오늘의 미션</span>' +
         '<span class="en-lv ' + lvClass(lv) + '">' + esc(lv) + '</span>' +
-        '<span class="en-count"><b>' + day.speaks + '</b>/' + NEED + '</span></div>' +
+        (CORE.lockedAt(d) ? '<span class="en-locktag">레벨 고정</span>' : '') +
+        countHTML + '</div>' +
       comboHTML +
       '<p class="en-mission-line">' + head + '</p>' +
-      '<div class="en-dots" aria-hidden="true">' + dots + '</div>' +
+      progressHTML +
       '<p class="en-mission-note" id="en-srNote" hidden></p>';
     var note = $('en-srNote');
     if (note && !supportsSR()) {
@@ -6468,27 +6869,29 @@ window.FAMILY_BOARD_CONFIG = {
   }
 
   function renderExam() {
-    var dates = CORE.weekDates(state.examWeek);
     var locked = isExamLocked();
     var navs = root.querySelectorAll('#en-exam .en-nav');
     for (var ni = 0; ni < navs.length; ni++) navs[ni].disabled = locked;
     $('en-examWeek').textContent = CORE.weekLabel(state.examWeek);
     var p = progress[state.learner];
-    var avail = [], i;
-    for (i = 0; i < dates.length; i++) if (dayLessons(dates[i]).length) avail.push(dates[i]);
-    var st = CORE.examProgress(p, state.examWeek, avail);
-    $('en-examSub').textContent = avail.length ? ('일~토 ' + avail.length + '문장 · 영작 + 말하기') : '이 주에는 레슨이 없어요';
-    if (state.examIndex >= avail.length) state.examIndex = avail.length - 1;
+    var steps = examSteps(), i;
+    var st = CORE.examProgress(p, state.examWeek, steps);
+    var ds = CORE.weekDates(state.examWeek), dayCount = 0;
+    for (i = 0; i < ds.length; i++) if (dayLessons(ds[i]).length) dayCount++;
+    $('en-examSub').textContent = steps.length
+      ? (dayCount + '일 ' + steps.length + '문장 · 영작 + 말하기') : '이 주에는 레슨이 없어요';
+    if (state.examIndex >= steps.length) state.examIndex = steps.length - 1;
     if (state.examIndex < 0) state.examIndex = 0;
 
     var dots = '';
-    for (i = 0; i < avail.length; i++) {
+    for (i = 0; i < steps.length; i++) {
       var row = st.rows[i];
       var cls = 'en-xdot';
       if (row.wrote && row.spoke) cls += ' is-done';
       else if (i === state.examIndex) cls += ' is-on';
       dots += '<button type="button" class="' + cls + '" data-xidx="' + i + '"' + (locked ? ' disabled' : '') +
-              ' aria-label="' + CORE.fmtDot(row.date) + '">' + (row.wrote && row.spoke ? '✓' : (i + 1)) + '</button>';
+              ' aria-label="' + CORE.fmtDot(row.date) + (steps.length > dayCount ? ' 문장 ' + (row.idx + 1) : '') + '">' +
+              (row.wrote && row.spoke ? '✓' : (i + 1)) + '</button>';
     }
     $('en-examDots').innerHTML = dots;
     $('en-examCount').textContent = st.done + '/' + st.total;
@@ -6499,22 +6902,25 @@ window.FAMILY_BOARD_CONFIG = {
       : '';
 
     var body = $('en-examBody');
-    if (!avail.length) {
+    if (!steps.length) {
       body.innerHTML = lockbar + '<div class="en-empty"><b>이 주에는 레슨이 없어요.</b><p>다른 주를 골라 보세요.</p></div>';
       return;
     }
-    var date = avail[state.examIndex];
-    var s = dayLessons(date)[0];
+    var step = steps[state.examIndex];
+    var date = step.date, key = step.key, s = step.s;
+    var dayList = dayLessons(date);
+    var sentTag = dayList.length > 1 ? ' · 문장 ' + (step.idx + 1) + '/' + dayList.length : '';
+    var dateTag = '<span class="en-xdate">' + CORE.fmtDot(date) + ' (' + DAY_NAMES[CORE.weekday(date)] + ')' + sentTag + '</span>';
     var rowNow = st.rows[state.examIndex];
     var examRes = (state.examRes && state.examRes.week === state.examWeek &&
-                   state.examRes.date === date) ? state.examRes : null;
+                   state.examRes.key === key) ? state.examRes : null;
 
     var banner = '';
     if (st.complete) {
       banner = '<div class="en-banner' + (st.finished ? ' is-done' : '') + '">' +
         (st.finished
           ? '이번 주 통합 시험 완료! <b>+' + st.bonus + '점</b> 반영됐어요 ✅'
-          : '7문장 모두 통과! 토요일 통합 미션 완료 — <b>+' + WEEK_BONUS + '점</b> 🎉') +
+          : st.total + '문장 모두 통과! 토요일 통합 미션 완료 — <b>+' + WEEK_BONUS + '점</b> 🎉') +
         '</div>';
     }
 
@@ -6523,7 +6929,8 @@ window.FAMILY_BOARD_CONFIG = {
       html += '<article class="en-card en-exam-card">' +
         '<div class="en-card-top">' +
           '<span class="en-lv ' + lvClass(s.level) + '">' + esc(s.level) + '</span>' +
-          '<span class="en-step">' + (state.examIndex + 1) + '/' + avail.length + ' · 영작</span>' +
+          dateTag +
+          '<span class="en-step">' + (state.examIndex + 1) + '/' + steps.length + ' · 영작</span>' +
         '</div>' +
         '<p class="en-exam-ko">' + esc(s.ko) + '</p>' +
         '<label class="en-label" for="en-examInput">영어로 써 보세요</label>' +
@@ -6540,7 +6947,8 @@ window.FAMILY_BOARD_CONFIG = {
       html += '<article class="en-card en-exam-card">' +
         '<div class="en-card-top">' +
           '<span class="en-lv ' + lvClass(s.level) + '">' + esc(s.level) + '</span>' +
-          '<span class="en-step">' + (state.examIndex + 1) + '/' + avail.length + ' · 말하기</span>' +
+          dateTag +
+          '<span class="en-step">' + (state.examIndex + 1) + '/' + steps.length + ' · 말하기</span>' +
         '</div>' +
         '<p class="en-line" lang="en">' + esc(s.en) + '</p>' +
         (s.ko ? '<p class="en-ko">' + esc(s.ko) + '</p>' : '') +
@@ -6553,10 +6961,10 @@ window.FAMILY_BOARD_CONFIG = {
           '<button type="button" class="en-mic-btn' + (listening ? ' is-listening' : '') + '"' +
             ' data-act="examMic"' + (listening ? ' disabled' : '') + '>' +
             (listening ? '👂 듣는 중…' : '🎤 말하기') + '</button>' +
-          recBtnHTML(recKeyExam(date)) +
+          recBtnHTML(recKeyExam(key)) +
         '</div>' +
         examBoxHTML(examRes) +
-        recHTML(recKeyExam(date)) +
+        recHTML(recKeyExam(key)) +
         '</article>';
     } else {
       var nextIdx = -1;
@@ -6564,15 +6972,16 @@ window.FAMILY_BOARD_CONFIG = {
       /* 방금 말한 문장이면 그 결과(일치율·단어 표시)를 그대로 보여 준다 */
       html += '<article class="en-card en-exam-card">' +
         '<div class="en-card-top"><span class="en-ok">✓</span>' +
-          '<span class="en-step">' + (state.examIndex + 1) + '/' + avail.length + ' 완료</span></div>' +
+          dateTag +
+          '<span class="en-step">' + (state.examIndex + 1) + '/' + steps.length + ' 완료</span></div>' +
         '<p class="en-line" lang="en">' + esc(s.en) + '</p>' +
         '<p class="en-ko">' + esc(s.ko) + '</p>' +
         examBoxHTML(examRes) +
-        recHTML(recKeyExam(date)) +
+        recHTML(recKeyExam(key)) +
         '<p class="en-exam-tip">' + (examRes
           ? '결과를 확인하고 다음 문장으로 넘어가세요.'
           : (nextIdx >= 0 ? '이 문장은 끝났어요. 다음 문장으로 가 볼까요?'
-                          : '이번 주 7문장을 모두 마쳤어요!')) + '</p>' +
+                          : '이번 주 ' + st.total + '문장을 모두 마쳤어요!')) + '</p>' +
         '<div class="en-exam-actions">' +
           (nextIdx >= 0 ? '<button type="button" class="en-btn en-btn--primary" data-act="xnext">다음 문장 →</button>' : '') +
           '<button type="button" class="en-btn" data-act="xrestart">이 주 다시 보기</button>' +
@@ -6613,13 +7022,22 @@ window.FAMILY_BOARD_CONFIG = {
           return;
         }
         var acc = CORE.accuracy(text, s.en);
-        var res = CORE.recordSpeak(progress[state.learner], state.date, list[0].level, acc, todayStr());
+        var res = CORE.recordSpeak(progress[state.learner], state.date, s.level, acc, todayStr(),
+                                   { index: i, count: list.length });
         if (acc >= PASS) saveProgress(state.learner);
         var extra = '';
         if (res.gained) extra = '<p class="en-gain">' + (res.late ? '지난 날 미션 통과! (콤보 없음) ' : '오늘 미션 통과! ') +
           (res.combo >= 2 ? '🔥 ' + res.combo + '콤보 · ' : '') + '+' + res.gained + '점 🎉</p>';
-        else if (res.already) extra = '<p class="en-gain">오늘 미션은 이미 통과했어요 (5/5)</p>';
-        else if (res.ok) extra = '<p class="en-gain">성공 ' + res.speaks + '/' + NEED + '</p>';
+        else if (res.already) extra = '<p class="en-gain">오늘 미션은 이미 통과했어요 (' + res.need + '/' + res.need + ')</p>';
+        else if (res.ok) {
+          extra = '<p class="en-gain">성공 ' + res.speaks + '/' + res.need;
+          if (list.length > 1) {
+            var doneN = 0, dayNow = progress[state.learner].days[state.date];
+            for (var k2 = 0; k2 < list.length; k2++) if (CORE.speaksOf(dayNow, k2) >= res.need) doneN++;
+            extra += ' · ' + doneN + '/' + list.length + '문장';
+          }
+          extra += '</p>';
+        }
         currentMicResults()[i] = {
           cls: acc >= PASS ? 'is-good' : 'is-mid',
           html: speakResultHTML(text, acc, s.en, extra)
@@ -6633,9 +7051,9 @@ window.FAMILY_BOARD_CONFIG = {
   }
 
   function onExamMic() {
-    var date = examDates()[state.examIndex];
-    if (!date) return;
-    var s = dayLessons(date)[0];
+    var step = examSteps()[state.examIndex];
+    if (!step) return;
+    var date = step.date, key = step.key, s = step.s;
     if (!s || state.listening) return;
     state.listening = { kind: 'exam' };
     state.examRes = null;
@@ -6649,13 +7067,13 @@ window.FAMILY_BOARD_CONFIG = {
       listen(function (text, err) {
         state.listening = null;
         if (err) {
-          state.examRes = { week: state.examWeek, date: date, acc: 0, pass: false,
+          state.examRes = { week: state.examWeek, key: key, date: date, idx: step.idx, acc: 0, pass: false,
                             html: '<p>' + esc(errText(err)) + '</p>' };
           renderExam();
           return;
         }
         if (!String(text === null || text === undefined ? '' : text).trim()) {
-          state.examRes = { week: state.examWeek, date: date, acc: 0, pass: false, html: noSpeechHTML() };
+          state.examRes = { week: state.examWeek, key: key, date: date, idx: step.idx, acc: 0, pass: false, html: noSpeechHTML() };
           renderExam();
           return;
         }
@@ -6664,8 +7082,8 @@ window.FAMILY_BOARD_CONFIG = {
         var extra = '';
         if (pass) {
           var p = progress[state.learner];
-          CORE.markExam(p, state.examWeek, date, 'speak');
-          var fin = CORE.finishWeek(p, state.examWeek, examDates());
+          CORE.markExam(p, state.examWeek, key, 'speak');
+          var fin = CORE.finishWeek(p, state.examWeek, examSteps());
           saveProgress(state.learner);
           if (fin.bonus) extra = '<p class="en-gain">이번 주 통합 시험 완료! +' + fin.bonus + '점 🎉</p>';
           else extra = '<p class="en-gain">이 문장 말하기 통과 ✓</p>';
@@ -6674,7 +7092,7 @@ window.FAMILY_BOARD_CONFIG = {
         }
         /* 통과해도 바로 다음 문장으로 넘기지 않는다 — 일치율·단어 표시를 보고
            사용자가 ‘다음 문장 →’ 을 누를 때 넘어간다 */
-        state.examRes = { week: state.examWeek, date: date, acc: acc, pass: pass,
+        state.examRes = { week: state.examWeek, key: key, date: date, idx: step.idx, acc: acc, pass: pass,
                           html: speakResultHTML(text, acc, s.en, extra) };
         renderPeople();
         renderLeader();
@@ -6683,17 +7101,23 @@ window.FAMILY_BOARD_CONFIG = {
     });
   }
 
-  function examDates() {
+  /* 이번 시험 주의 문장 칸들 — 날짜마다 그날 배운 문장 전부(초급 날은 세 문장, 다른 날은 한 문장) */
+  function examSteps() {
     var ds = CORE.weekDates(state.examWeek), out = [];
-    for (var i = 0; i < ds.length; i++) if (dayLessons(ds[i]).length) out.push(ds[i]);
+    for (var i = 0; i < ds.length; i++) {
+      var list = dayLessons(ds[i]);
+      for (var j = 0; j < list.length; j++) {
+        out.push({ date: ds[i], idx: j, key: CORE.examKey(ds[i], j), s: list[j] });
+      }
+    }
     return out;
   }
 
   function currentExam() {
-    var ds = examDates();
-    var date = ds[state.examIndex];
-    if (!date) return null;
-    return { date: date, s: dayLessons(date)[0], total: ds.length, index: state.examIndex };
+    var steps = examSteps();
+    var step = steps[state.examIndex];
+    if (!step) return null;
+    return { date: step.date, idx: step.idx, key: step.key, s: step.s, total: steps.length, index: state.examIndex };
   }
 
   function checkWrite() {
@@ -6704,8 +7128,8 @@ window.FAMILY_BOARD_CONFIG = {
     var g = CORE.gradeWrite(val, cur.s.en);
     var hint = $('en-hint');
     if (g.ok) {
-      CORE.markExam(progress[state.learner], state.examWeek, cur.date, 'write');
-      var fin = CORE.finishWeek(progress[state.learner], state.examWeek, examDates());
+      CORE.markExam(progress[state.learner], state.examWeek, cur.key, 'write');
+      var fin = CORE.finishWeek(progress[state.learner], state.examWeek, examSteps());
       saveProgress(state.learner);
       state.examMsg = fin.bonus ? '이번 주 통합 시험까지 완료! +' + fin.bonus + '점 🎉' : '';
       state.examRes = null;
@@ -6760,7 +7184,7 @@ window.FAMILY_BOARD_CONFIG = {
       } else {
         state.mode = 'today';
       }
-      state.examIndex = firstIncomplete(examDates(), state.examWeek);
+      state.examIndex = firstIncomplete(examSteps(), state.examWeek);
       state.examMsg = '';
       state.examRes = null;
       resetResults();                     /* 학습자가 바뀌면 말하기 결과·녹음도 새 판 */
@@ -6788,7 +7212,7 @@ window.FAMILY_BOARD_CONFIG = {
       state.mode = want;
       if (state.mode === 'exam') {
         state.examWeek = CORE.weekStartOf(state.date);
-        state.examIndex = firstIncomplete(examDates(), state.examWeek);
+        state.examIndex = firstIncomplete(examSteps(), state.examWeek);
         state.examMsg = '';
         state.examRes = null;
         setExamLock(state.learner, state.examWeek);
@@ -6876,7 +7300,7 @@ window.FAMILY_BOARD_CONFIG = {
     if (a === 'examPrevWeek' || a === 'examNextWeek') {
       if (isExamLocked()) return;                        /* 시험 중에는 주를 옮기지 않는다 */
       state.examWeek = CORE.addDays(state.examWeek, a === 'examPrevWeek' ? -7 : 7);
-      state.examIndex = firstIncomplete(examDates(), state.examWeek);
+      state.examIndex = firstIncomplete(examSteps(), state.examWeek);
       state.examMsg = '';
       state.examRes = null;
       clearExamRecs();
@@ -6907,7 +7331,7 @@ window.FAMILY_BOARD_CONFIG = {
     if (a === 'examMic') { onExamMic(); return; }
 
     if (a === 'xnext') {
-      state.examIndex = firstIncomplete(examDates(), state.examWeek);
+      state.examIndex = firstIncomplete(examSteps(), state.examWeek);
       state.examMsg = '';
       state.examRes = null;
       clearExamRecs();
@@ -6941,12 +7365,13 @@ window.FAMILY_BOARD_CONFIG = {
     }
   });
 
-  function firstIncomplete(dates, weekStart) {
+  function firstIncomplete(steps, weekStart) {
     var p = progress[state.learner];
     var w = p.weeks[weekStart];
-    for (var i = 0; i < dates.length; i++) {
-      var wrote = w && w.write[dates[i]] === true;
-      var spoke = w && w.speak[dates[i]] === true;
+    for (var i = 0; i < steps.length; i++) {
+      var key = steps[i].key || steps[i].date;
+      var wrote = w && w.write[key] === true;
+      var spoke = w && w.speak[key] === true;
       if (!(wrote && spoke)) return i;
     }
     return 0;
@@ -6970,7 +7395,7 @@ window.FAMILY_BOARD_CONFIG = {
     loadProgress();
     loadLessons();
     renderAll();
-    state.examIndex = firstIncomplete(examDates(), state.examWeek);
+    state.examIndex = firstIncomplete(examSteps(), state.examWeek);
     renderExam();
 
     if (store && typeof store.init === 'function') {
@@ -7008,6 +7433,7 @@ window.FAMILY_BOARD_CONFIG = {
     state: state,
     progress: function (id) { return progress[id || state.learner]; },
     lessonList: dayLessons,
+    examSteps: examSteps,
     accuracy: CORE.accuracy,
     speak: speak,
     sayWord: sayWord,
