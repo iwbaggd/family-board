@@ -1850,7 +1850,8 @@
 }
 .en-dots i.on{background:var(--sh-accent,#b45c37)}
 .en-mission-note{margin:8px 0 0; font-size:11.5px; line-height:1.5; color:var(--sh-ink-2,#7d6c59)}
-/* 여러 문장짜리 날(초급 세 문장) — 문장마다 점 need 개와 x/need */
+/* 여러 문장짜리 날(초급 세 문장) — 문장 카드 안, 🎤 말하기 연습 바로 아래의 달성률.
+   점 need 개와 n/need. 다 채운 문장은 ✓ 와 초록(--en-basic). */
 .en-locktag{
   font-family:var(--font-hand,cursive);
   font-size:10.5px;
@@ -1861,29 +1862,37 @@
   color:var(--en-basic);
   white-space:nowrap;
 }
-.en-mrows{display:flex; flex-direction:column; gap:7px; margin-top:2px}
-.en-mrow{display:flex; align-items:center; gap:8px}
-.en-mrow .en-dots{flex:1 1 auto; min-width:0}
-.en-mlab{
+.en-prog{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:8px;
+  padding:7px 10px;
+  border-radius:12px;
+  background:var(--sh-track,rgba(120,92,60,.08));
+}
+.en-prog-dots{flex:1 1 auto; min-width:0}
+.en-prog-lab{
   flex:0 0 auto;
-  min-width:44px;
   font-family:var(--font-title,"Jua",sans-serif);
   font-size:12px;
   color:var(--sh-ink-2,#7d6c59);
   white-space:nowrap;
 }
-.en-mrow.is-done .en-mlab{color:var(--en-basic)}
-.en-sentcount{
+.en-prog-count{
   flex:0 0 auto;
-  min-width:42px;
+  min-width:38px;
   text-align:right;
   font-family:var(--font-title,"Jua",sans-serif);
   font-size:12.5px;
   color:var(--sh-ink-2,#7d6c59);
   white-space:nowrap;
 }
-.en-sentcount b{font-size:15px; color:var(--sh-accent,#b45c37)}
-.en-mrow.is-done .en-sentcount b{color:var(--en-basic)}
+.en-prog-count b{font-size:15px; color:var(--sh-accent,#b45c37)}
+.en-prog.is-done{background:var(--en-basic-bg)}
+.en-prog.is-done .en-prog-lab{color:var(--en-basic); font-weight:700}
+.en-prog.is-done .en-prog-count b{color:var(--en-basic)}
+.en-prog.is-done .en-dots i.on{background:var(--en-basic)}
 
 /* ---------- 빈 상태 ---------- */
 .en-empty{
@@ -6729,7 +6738,7 @@ window.FAMILY_BOARD_CONFIG = {
     saySynth(say, 1);
   }
 
-  function cardHTML(s, i, total, sentDone) {
+  function cardHTML(s, i, total, sentDone, got, need) {
     var listening = isListening('today', i);
     return '<article class="en-card" data-level="' + esc(s.level) + '" data-sent="' + i + '">' +
       '<div class="en-card-top">' +
@@ -6763,20 +6772,22 @@ window.FAMILY_BOARD_CONFIG = {
           (listening ? '👂 듣는 중…' : '🎤 말하기 연습') + '</button>' +
         recBtnHTML(recKeyToday(i)) +
       '</div>' +
+      (total > 1 ? cardProgHTML(i, got, need, sentDone) : '') +
       micBoxHTML(i) +
       recHTML(recKeyToday(i)) +
     '</article>';
   }
 
-  /* 여러 문장짜리 날(초급 3문장)의 미션 한 줄 — 문장별 점(need 개)과 x/need */
-  function missionRowHTML(i, got, need, sentDone) {
+  /* 문장 카드 안 달성률 — 🎤 말하기 연습 바로 아래에 붙는다(여러 문장짜리 날만).
+     점 need 개와 n/need, 다 채운 문장은 ✓ 와 초록(--en-basic)으로. */
+  function cardProgHTML(i, got, need, sentDone) {
     var filled = sentDone ? need : Math.min(need, got);
     var dots = '';
     for (var j = 0; j < need; j++) dots += '<i class="' + (j < filled ? 'on' : '') + '"></i>';
-    return '<div class="en-mrow' + (sentDone ? ' is-done' : '') + '" data-sent="' + i + '">' +
-      '<span class="en-mlab">' + (sentDone ? '✓ ' : '') + '문장 ' + (i + 1) + '</span>' +
-      '<div class="en-dots" aria-hidden="true">' + dots + '</div>' +
-      '<span class="en-sentcount"><b>' + filled + '</b>/' + need + '</span></div>';
+    return '<div class="en-prog' + (sentDone ? ' is-done' : '') + '" data-sent="' + i + '">' +
+      '<span class="en-prog-lab">' + (sentDone ? '✓ ' : '') + need + '번 말하기</span>' +
+      '<div class="en-prog-dots en-dots" aria-hidden="true">' + dots + '</div>' +
+      '<span class="en-prog-count"><b>' + filled + '</b>/' + need + '</span></div>';
   }
 
   function renderToday() {
@@ -6800,8 +6811,9 @@ window.FAMILY_BOARD_CONFIG = {
     } else {
       var html = '';
       for (var i = 0; i < list.length; i++) {
-        var sdone = day.passed === true || CORE.speaksOf(day, i) >= need;
-        html += cardHTML(list[i], i, list.length, sdone);
+        var gotI = CORE.speaksOf(day, i);
+        var sdone = day.passed === true || gotI >= need;
+        html += cardHTML(list[i], i, list.length, sdone, gotI, need);
       }
       cards.innerHTML = html;
     }
@@ -6836,15 +6848,15 @@ window.FAMILY_BOARD_CONFIG = {
       '<span class="en-cbadge-sub">' + badgeSub + '</span></p>';
     var countHTML, progressHTML;
     if (multi) {
-      var doneSents = 0, rows = '';
+      /* 문장별 달성률은 각 문장 카드 안(말하기 버튼 아래)에 있다 — 미션 칸에는 전체 진행만 */
+      var doneSents = 0;
       for (var k = 0; k < list.length; k++) {
         var got = CORE.speaksOf(day, k);
         var kdone = day.passed === true || got >= need;
         if (kdone) doneSents += 1;
-        rows += missionRowHTML(k, got, need, kdone);
       }
       countHTML = '<span class="en-count" id="en-missionCount"><b>' + doneSents + '</b>/' + list.length + ' 문장</span>';
-      progressHTML = '<div class="en-mrows">' + rows + '</div>';
+      progressHTML = '';
     } else {
       var filled1 = day.passed === true ? need : Math.min(need, CORE.speaksOf(day, 0));
       var dots1 = '';
