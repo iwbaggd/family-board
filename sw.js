@@ -3,14 +3,15 @@
    · 영어 미리듣기 MP3(audio/*.mp3)는 처음 받을 때 복사해 두어, 전에 들은 문장은
      오프라인에서도 재생된다. <audio> 는 Range 요청을 보내므로 Range 없는 요청으로
      받아 통짜로 캐시한다 (206 부분 응답은 Cache API 에 넣을 수 없다).
-     지문 단어 발음(audio/words/<slug>.mp3)도 같은 규칙이고, 그 목록(index.json)은
-     단어가 늘어날 수 있으니 네트워크를 먼저 보고(오프라인이면 캐시) 쓴다.
+     지문 단어 발음(audio/words/<slug>.mp3)도 같은 규칙이고, 그 목록(audio/words/index.json)과
+     문장 미리듣기 목록(audio/sentences.json — 새 날짜가 늘어난다)은
+     네트워크를 먼저 보고(오프라인이면 캐시) 쓴다.
    · Firebase Realtime Database 요청(/rooms/... 또는 다른 오리진)은 손대지 않고
      네트워크로 그대로 통과시킨다. (실시간 구독 EventSource 포함)
 */
 'use strict';
 
-const VERSION = 'family-board-v14';
+const VERSION = 'family-board-v15';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 
@@ -90,8 +91,13 @@ function isWordIndex(url) {
   return /\/audio\/words\/index\.json$/.test(url.pathname);
 }
 
-/* 단어 발음 목록 — 배포 때 새 단어가 늘어나므로 네트워크를 먼저 본다 */
-async function wordIndexFirst(request) {
+function isSentenceIndex(url) {
+  return /\/audio\/sentences\.json$/.test(url.pathname);
+}
+
+/* 목록 JSON(단어 발음 index.json · 문장 미리듣기 sentences.json) — 배포 때 날짜·단어가 늘어나므로
+   네트워크를 먼저 본다 */
+async function indexFirst(request) {
   const key = new Request(request.url, { credentials: 'same-origin' });
   try {
     const res = await fetch(key);
@@ -143,8 +149,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(request));
     return;
   }
-  if (isWordIndex(url)) {
-    event.respondWith(wordIndexFirst(request));
+  if (isWordIndex(url) || isSentenceIndex(url)) {
+    event.respondWith(indexFirst(request));
     return;
   }
   if (isAudioFile(url)) {

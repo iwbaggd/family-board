@@ -4477,8 +4477,9 @@ window.FAMILY_BOARD_CONFIG = {
                    (localStorage 폴백: fen_progress_<learner>)
    · 외부 추가 레슨: Firebase /rooms/<room>/english/lessons/<YYYY-MM-DD>
                      (내장 레슨과 병합, Firebase 값이 우선)
-   · 미리듣기: 내장 레슨은 audio/<날짜>.mp3 로 재생(어디서나 소리 남),
-     MP3 가 없는 문장만 speechSynthesis(en-US) 로 대신한다.
+   · 미리듣기: 레슨 문장(내장 21날 + Firebase 새 날짜)은 audio/<날짜>[-2|-3].mp3 로 재생(어디서나 소리 남),
+     MP3 가 없는 문장만 speechSynthesis(en-US) 로 대신한다. 어떤 날짜·자리에 MP3 가 있는지는
+     매니페스트 audio/sentences.json 으로 안다(없거나 아직 못 읽었으면 내장 레슨만).
    · 말하기 채점은 SpeechRecognition(en-US), 내 발음 녹음은 MediaRecorder —
      두 버튼을 나눠 한 번에 마이크를 둘이 잡지 않게 한다(안드로이드 no-speech 방지)
    ========================================================= */
@@ -6010,9 +6011,13 @@ window.FAMILY_BOARD_CONFIG = {
   }
 
   /* ---------- 미리듣기 MP3 ----------
-     내장 레슨 문장은 audio/<YYYY-MM-DD>.mp3 그대로 재생한다. 문장이 내장 레슨과
-     같을 때만 그 파일을 쓰고(가족이 Firebase 로 문장을 바꾼 날은 speechSynthesis),
-     재생이 실패하면(파일 없음·자동재생 차단) speechSynthesis 로 넘어간다.
+     레슨 문장은 미리 만들어 둔 audio/<YYYY-MM-DD>[-2|-3].mp3 를 그대로 재생한다.
+     어떤 날짜·자리에 MP3 가 있는지는 매니페스트 audio/sentences.json
+     ({"날짜": [문장, ...]} — make_audio.py 가 내장+Firebase 레슨으로 만든다)으로 안다.
+     그 날짜의 그 자리 문장과 같을 때만 그 파일을 쓰고(가족이 Firebase 로 문장을 바꾼 날은
+     speechSynthesis), 재생이 실패하면(파일 없음·자동재생 차단) speechSynthesis 로 넘어간다.
+     매니페스트를 아직 못 읽었거나 없는 날짜(내장 12-20~12-26 등)는 예전처럼 내장
+     레슨 문장과 견줘 MP3 를 고른다(하위호환).
      모바일 브라우저는 클릭 처리 안에서 곧바로 play() 를 불러야 재생을 허락하므로,
      버튼 클릭 → speak() → playAudio() → el.play() 가 한 번에 이어진다. */
   var audioEl = null;
@@ -6028,11 +6033,43 @@ window.FAMILY_BOARD_CONFIG = {
     return audioEl;
   }
 
-  /* 그 날짜에 그 문장의 MP3 가 있으면 주소 — 내장 레슨의 문장과 같을 때만.
+  /* 문장 미리듣기 매니페스트 — {"YYYY-MM-DD": [문장, ...]} 또는 아직 못 읽었으면 null.
+     앱을 여는 김에 미리 받아 둔다(모바일: 버튼 클릭 처리 안에서 곧바로 play() 해야 하므로
+     누른 순간에는 기다리지 않고 바로 판단한다). 실패하면 빈 객체로 두고 내장 레슨으로 넘어간다. */
+  var SENTENCE_INDEX = null;
+  var sentenceIndexAsked = false;
+
+  function loadSentenceIndex() {
+    if (sentenceIndexAsked || typeof window.fetch !== 'function') return;
+    sentenceIndexAsked = true;
+    try {
+      window.fetch('audio/sentences.json', { cache: 'no-cache' }).then(function (res) {
+        return (res && res.ok) ? res.json() : null;
+      }).then(function (data) {
+        SENTENCE_INDEX = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+      }, function () { SENTENCE_INDEX = {}; });
+    } catch (e) { SENTENCE_INDEX = {}; }
+  }
+
+  /* 그 날짜에 그 문장의 MP3 가 있으면 주소.
+     1) 매니페스트에 그 날짜가 있으면 그 목록에서 그 문장과 같은 자리를 찾는다(내장 + Firebase 새 날짜).
+     2) 매니페스트를 아직 못 읽었거나 그 날짜가 없으면 예전처럼 내장 레슨 문장과 견준다.
      초급 날 세 문장은 audio/<날짜>.mp3(첫 문장), audio/<날짜>-2.mp3, audio/<날짜>-3.mp3 */
   function lessonAudio(date, text) {
     if (!date) return '';
-    var base = CORE.builtinSentences(date), i;
+    var list = null, i;
+    if (SENTENCE_INDEX && has(SENTENCE_INDEX, date) && Array.isArray(SENTENCE_INDEX[date])) {
+      list = SENTENCE_INDEX[date];
+    }
+    if (list) {
+      for (i = 0; i < list.length; i++) {
+        if (sameSentence(list[i], text)) {
+          return 'audio/' + date + (i > 0 ? '-' + (i + 1) : '') + '.mp3';
+        }
+      }
+      return '';                    /* 매니페스트에 있는 날 = 그 목록이 전부다 */
+    }
+    var base = CORE.builtinSentences(date);
     for (i = 0; i < base.length; i++) {
       if (sameSentence(base[i].en, text)) {
         return 'audio/' + date + (i > 0 ? '-' + (i + 1) : '') + '.mp3';
@@ -7394,6 +7431,7 @@ window.FAMILY_BOARD_CONFIG = {
     makeStores();
     watchVoices();          /* 목소리 목록·paused 상태를 미리 준비해 둔다 */
     loadWordIndex();        /* 단어 발음 매니페스트도 미리 (탭할 때 기다리지 않게) */
+    loadSentenceIndex();    /* 문장 미리듣기 매니페스트도 미리 (내장 + Firebase 새 날짜) */
     var saved = lsGet(LEARNER_KEY);
     state.learner = byId(saved || 'dad').id;
     state.mode = 'today';

@@ -10,7 +10,8 @@ sw.js               앱 껍데기 캐시 + 오프라인 폴백 (Firebase 요청�
 icons/icon-192.png  홈 화면 아이콘
 icons/icon-512.png  홈 화면 아이콘 (maskable 겸용)
 icons/icon-180.png  아이폰 홈 화면 아이콘
-audio/2026-12-12.mp3 영어 미리듣기 음성 (내장 21날 35문장 — 초급 날은 2026-12-20-2.mp3·-3.mp3 까지 · 모두 합쳐 약 620KB)
+audio/2026-12-12.mp3 영어 미리듣기 음성 (내장 21날 + Firebase 레슨 14날 = 35날 77문장 — 초급 날은 2026-12-20-2.mp3·-3.mp3, 2027-01-09-2.mp3·-3.mp3 까지 · 모두 합쳐 약 1.3MB)
+audio/sentences.json  어떤 날짜·자리에 문장 MP3 가 있는지 알려 주는 목록(매니페스트) — {"YYYY-MM-DD": [문장, ...]}
 audio/words/*.mp3    지문 단어·숙어 발음 (한 단어 또는 한 덩어리 숙어, 문장 MP3 와 같은 목소리)
 audio/words/index.json  어떤 발음 파일이 있는지 알려 주는 목록(매니페스트)
 ```
@@ -32,11 +33,14 @@ audio/words/index.json  어떤 발음 파일이 있는지 알려 주는 목록(�
   고급 코랄-퍼플), 영어 문장, 한국어 뜻, 💡 **어떤 상황에서 쓰나요?**(직역과 다른 은유·관용 표현이거나
   실제로 꺼내 쓰는 상황·상대·분위기), 핵심 문법·단어, 강세·연음(`‿`) 포인트.
   🔊 보통 속도(1.0x) / 🐢 천천히(0.75x)로 미리 듣고, 🎤 말하기 연습으로 따라 말합니다.
-  미리듣기는 **미리 만들어 둔 MP3**(`audio/<날짜>.mp3`, 미국식 영어)로 재생합니다 — 기기의 영어 TTS
+  미리듣기는 **미리 만들어 둔 MP3**(`audio/<날짜>[-2|-3].mp3`, 미국식 영어)로 재생합니다 — 기기의 영어 TTS
   음성이 없거나 안드로이드 브레이브처럼 `speechSynthesis` 가 무음이 되는 브라우저에서도 소리가 납니다.
+  어느 날짜·자리에 MP3 가 있는지는 앱을 열 때 받아 두는 `audio/sentences.json`(내장 21날 + Firebase 새 날짜)으로
+  판단합니다(스케줄러가 새 레슨을 넣은 주에는 `make_audio.py` 가 MP3 와 이 목록을 함께 만듭니다).
   0.75x 는 같은 파일을 0.75 배속(`playbackRate`)으로 들려주고, 버튼을 누른 그 순간 재생을 시작합니다
-  (모바일 브라우저의 자동재생 규칙). 가족이 Firebase 로 더한 레슨처럼 MP3 가 없는 문장만 예전처럼
+  (모바일 브라우저의 자동재생 규칙). 매니페스트에 없는 문장(Firebase 로 나중에 더한 레슨 등)만 예전처럼
   `speechSynthesis` 로 읽어 주고, 그마저 안 되는 기기에는 카드 위에 안내 한 줄을 띄웁니다.
+  매니페스트를 못 읽는 상황에서도 내장 레슨(2026-12-06~12-26)은 예전처럼 내장 문장과 견줘 MP3 를 고릅니다.
 - **지문의 단어·숙어만 듣기** — 영어 문장의 단어를 톡 누르면 그 단어만 들려줍니다. 문장 MP3 와 **같은 목소리**로
   미리 만들어 둔 단어 파일(`audio/words/<slug>.mp3`, edge-tts Jenny)을 재생하므로, 말하기 채점이 계속
   엉뚱하게 알아듣는 단어(예: `checking`→`talking`)의 실제 발음을 확인할 때 씁니다. 누른 단어는 0.5초 남짓
@@ -132,9 +136,9 @@ Firebase 에 날짜별 레슨을 올리면 내장 레슨과 합쳐지고, 같은
 `usage`(또는 `situation`·`context`)를 넣으면 카드에 💡 **어떤 상황에서 쓰나요?** 로 보입니다.
 같은 문장을 Firebase 로 덮어쓸 때 `usage` 를 비워 두면 내장 레슨의 설명을 그대로 씁니다.
 
-Firebase 로 더한 레슨에는 MP3 가 없으니, 그 문장의 미리듣기는 기기의 영어 음성(`speechSynthesis`)으로
-들려줍니다. 내장 레슨처럼 MP3 로 만들고 싶으면 `../family-pwa-build/parts/english.js` 의 `LESSONS` 에
-문장을 넣고 `python3 projects/family-pwa-build/make_audio.py` 를 돌리면 됩니다.
+Firebase 로 더한 레슨도 `python3 projects/family-pwa-build/make_audio.py` 를 돌리면 문장 MP3(`audio/<날짜>[-2|-3].mp3`)와
+매니페스트 `audio/sentences.json` 이 함께 만들어져 미리듣기가 MP3 로 나옵니다(같은 날짜가 내장 레슨에도 있으면 내장을 우선).
+MP3 를 아직 만들지 않은 문장(가족이 방금 더한 레슨)은 그동안 기기의 영어 음성(`speechSynthesis`)으로 읽습니다.
 
 ## 지금 저장되는 곳
 
@@ -188,7 +192,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 아래처럼 넣으면 동�
 
 ```bash
 python3 projects/family-pwa-build/make_icons.py   # 아이콘
-python3 projects/family-pwa-build/make_audio.py   # 미리듣기 MP3 (없는 날짜만, --force 로 전부)
+python3 projects/family-pwa-build/make_audio.py   # 미리듣기 MP3 + audio/sentences.json (내장 + Firebase 레슨, 없는 날짜만; --force 전부, --no-remote 내장만)
 python3 projects/family-pwa-build/make_word_audio.py  # 지문 단어·숙어 발음 (없는 것만, --prune 로 안 쓰는 파일 정리)
 python3 projects/family-pwa-build/build.py        # index.html (세 원본 앱을 합쳐 스코프)
 python3 projects/family-pwa-build/checks/data_check.py   # 문법 + 데이터 계층 (영어 채점·점수 포함)
